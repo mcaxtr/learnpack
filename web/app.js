@@ -51,9 +51,18 @@ function md(text) {
 
 // Delays fn until ms have passed without a new call; .flush() runs it right away.
 function debounce(fn, ms) {
-  let timer;
-  const debounced = (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
-  debounced.flush = (...args) => { clearTimeout(timer); return fn(...args); };
+  let timer, pending;
+  const debounced = (...args) => {
+    clearTimeout(timer);
+    pending = () => debounced.flush(...args);
+    timer = setTimeout(pending, ms);
+  };
+  debounced.flush = (...args) => {
+    clearTimeout(timer);
+    pending = undefined;
+    return fn(...args);
+  };
+  debounced.flushPending = () => pending?.();
   return debounced;
 }
 
@@ -63,10 +72,17 @@ const S = { courses: null, course: null, cid: null, state: null };
 const allLessons = () => S.course.sections.flatMap((section) => section.lessons.map((lesson) => ({ ...lesson, section })));
 const isDone = (id) => S.state.done.includes(id);
 
-const saveState = debounce(async () => {
-  try { await api(`/courses/${S.cid}/state`, { method: "PUT", body: S.state }); }
-  catch (e) { toastError("Progress didn't save. Is the server still running?"); }
+// Keep writes in order so a slower, earlier save cannot overwrite a later one.
+let stateSaved = Promise.resolve();
+const writeState = debounce((cid, state) => {
+  stateSaved = stateSaved
+    .then(() => api(`/courses/${cid}/state`, { method: "PUT", body: state }))
+    .catch(() => toastError("Progress didn't save. Is the server still running?"));
 }, 300);
+
+function saveState() {
+  writeState(S.cid, S.state);
+}
 
 function toastError(msg) {
   let box = $("#toast");
@@ -343,7 +359,12 @@ async function route() {
   $("#sidebar").classList.remove("open");
   Notes.save.flush();
   try {
-    if (!S.courses) S.courses = await api("/courses");
+    if (S.cid && S.cid !== parts[0]) {
+      writeState.flushPending();
+      await stateSaved;
+      if (stale()) return;
+    }
+    if (!S.courses || !parts.length) S.courses = await api("/courses");
     if (stale()) return;
     if (!parts.length) return renderHome();
     if (S.cid !== parts[0]) showOpening(parts[0]);

@@ -13,7 +13,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { chromium } = require("playwright-core");
 
 const ROOT = path.resolve(__dirname, "..");
-const CID = "navigation-demo";
+const { CID, createCourses } = require("./navigation-fixture.cjs");
 const TOKEN = "navigation-test-token";
 const SERVER = [
   "from pathlib import Path",
@@ -37,7 +37,7 @@ const WEB_SERVER = [
   "httpd.serve_forever()",
 ].join("\n");
 
-async function navigationPage(t, { web = false, keyboard = false } = {}) {
+async function navigationPage(t, { web = false, keyboard = false, secondCourse = false } = {}) {
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "learnpack-navigation-"));
   let server, browser;
   t.after(async () => {
@@ -49,28 +49,7 @@ async function navigationPage(t, { web = false, keyboard = false } = {}) {
     }
     await fs.rm(temporary, { recursive: true, force: true });
   });
-  const course = {
-    format: 1, id: CID, title: "Navigation test",
-    features: { notes: keyboard, timer: false, focusMode: false, studyStats: false, review: false },
-    sections: [{
-      id: "lessons", title: "Lessons", lessons: ["first", "second", "third"].map((id) => ({
-        id, title: id[0].toUpperCase() + id.slice(1) + " lesson", body: "A written lesson.",
-      })),
-    }],
-  };
-  if (keyboard) course.sections[0].lessons[1].practice = [{
-    id: "brackets", type: "code", language: "javascript", title: "Brackets", prompt: "Write an array.",
-    starter: "", solution: "[]", tests: "test('example', () => {});",
-  }];
-  const pack = path.join(temporary, "courses", CID);
-  const data = path.join(temporary, "data", CID);
-  await fs.mkdir(pack, { recursive: true });
-  await fs.mkdir(data, { recursive: true });
-  await fs.writeFile(path.join(pack, "course.json"), JSON.stringify(course));
-  const initialState = {
-    done: [], last: "", checklist: { retained: true }, links: {}, passed: ["prior-exercise"],
-  };
-  await fs.writeFile(path.join(data, "state.json"), JSON.stringify(initialState));
+  const initialState = await createCourses(temporary, { keyboard, secondCourse });
   server = spawn(process.env.PYTHON || "python3", ["-u", "-c", web ? WEB_SERVER : SERVER, temporary], { cwd: ROOT });
   let stderr = "";
   server.stderr.on("data", (chunk) => { stderr += chunk; });
@@ -192,6 +171,22 @@ test("Next completes the lesson and preserves navigation and manual completion",
 });
 
 for (const web of [false, true]) {
+  test(`Catalog reflects completion immediately (${web ? "web" : "local"})`, async (t) => {
+    const { page, lesson, state, errors } = await navigationPage(t, { web, secondCourse: true });
+    await page.goto(lesson("first"));
+    await page.locator("#done-btn").waitFor();
+    // Both clicks happen in one task, before the delayed progress save can run.
+    await page.evaluate(() => {
+      document.querySelector("#done-btn").click();
+      document.querySelector(".brand-mark").click();
+    });
+    const card = page.locator(`a.course-card[href="#/${CID}"]`);
+    await card.waitFor();
+    assert.match(await card.textContent(), /1 of 3 lessons done/);
+    assert.deepEqual((await state()).done, ["first"]);
+    assert.deepEqual(errors, []);
+  });
+
   test(`Lesson keyboard navigation (${web ? "web" : "local"})`, { timeout: 60_000 }, async (t) => {
     const { page, base, lesson, state, savedAfter, errors } = await navigationPage(t, { web, keyboard: true });
     const heading = (name) => page.getByRole("heading", { name: name + " lesson", exact: true }).waitFor();
