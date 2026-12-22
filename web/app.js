@@ -88,6 +88,7 @@ function applyTheme(theme) {
   if (theme === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   $("#hl-light").disabled = dark; $("#hl-dark").disabled = !dark;
+  $(".tutor-log")?.dispatchEvent(new Event("themechange"));
   $("#theme-btn").textContent = { system: "◐", light: "☀", dark: "☾" }[theme];
   $("#theme-btn").title = `Theme: ${theme} (click to change)`;
   document.querySelectorAll("[data-theme-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeSet === theme)));

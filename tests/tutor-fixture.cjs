@@ -13,8 +13,15 @@ async function checkDiagram(page) {
   await view.locator("img").evaluate(img => img.decode());
   await view.getByLabel("Zoom in").click();
   assert.equal(await view.getByLabel("Reset zoom").textContent(), "125%");
-  await view.getByText("Fullscreen").click();
-  await page.getByRole("dialog").getByText("Close").click();
+  const image = view.locator("img");
+  const before = await image.getAttribute("src");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForFunction(src => document.querySelector(".diagram img").src !== src, before);
+  await image.evaluate(img => img.decode());
+  assert.equal(await view.getByLabel("Reset zoom").textContent(), "125%");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await view.getByLabel("Enlarge diagram").click();
+  await page.getByRole("dialog").getByLabel("Close").click();
   await page.locator(".diagram-full").waitFor({ state: "detached" });
   const [download] = await Promise.all([
     page.waitForEvent("download"),

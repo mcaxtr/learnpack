@@ -12,6 +12,7 @@ export function openTutor(panel, load, ask, markdown) {
           <h3>Where would you like to start?</h3>
           <button type="button">Explain the main idea in simple terms</button>
           <button type="button">Walk me through an example</button>
+          <button type="button">Show me how it works with a diagram</button>
           <button type="button">Quiz me on this lesson</button>
         </div>
         <form>
@@ -28,6 +29,7 @@ export function openTutor(panel, load, ask, markdown) {
         </form>
       </div>`);
     enablePanelResize(panel, "tutorWidth");
+    panel.querySelector(".tutor-log").addEventListener("themechange", event => renderDiagrams(event.target));
     panel.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !event.isComposing) {
         event.stopPropagation();

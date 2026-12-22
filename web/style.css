@@ -714,19 +714,36 @@ body:has(.panel-resize.dragging) .browser-panel { animation: none; }
 .diagram-renderer { position: fixed; left: -10000px; width: 1000px; height: 800px; visibility: hidden; border: 0; }
 .tutor-log .answer:has(.diagram) { width: 100%; }
 .diagram { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.diagram-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 5px; background: var(--surface); }
-.diagram-tools button, .diagram-tools a {
-  font: 600 13px var(--font-body); color: var(--ink); background: transparent; border: 0;
-  padding: 6px 8px; cursor: pointer; border-radius: 6px; text-decoration: none;
+.diagram-tools {
+  display: flex; align-items: center; gap: 2px; padding: 5px 8px;
+  border-bottom: 1px solid var(--line); background: var(--surface);
 }
-.diagram-tools button:hover, .diagram-tools a:hover { background: var(--accent-soft); }
+.diagram-tools button, .diagram-tools a {
+  display: inline-grid; place-items: center; min-width: 32px; height: 32px;
+  color: var(--muted); background: transparent; border: 0; cursor: pointer;
+  font: 500 20px var(--font-body); padding: 0 5px; border-radius: 7px;
+}
+.diagram-tools svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.diagram-tools .diagram-reset { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.diagram-tools button:last-of-type { margin-left: auto; }
+.diagram-tools .close, .diagram-full .expand { display: none; }
+.diagram-full .close { display: inline; }
+.diagram-tools :is(button:enabled, a):hover { background: var(--accent-soft); color: var(--ink); }
 .diagram-tools button:disabled { opacity: .45; cursor: default; }
-.diagram-tools a { margin-left: auto; }
-.diagram-scroll { overflow: auto; background: white; padding: 12px; max-height: 45dvh; }
-.diagram-scroll img { display: block; width: 100%; max-width: none; margin: auto;
+.diagram-scroll { overflow: auto; background: var(--surface); padding: 12px; max-height: 45dvh; }
+.diagram-preview {
+  display: block; width: 100%; margin: auto; padding: 0; border: none; background: none; cursor: zoom-in;
+}
+.diagram-preview img { display: block; width: 100%;
   object-fit: contain; max-height: calc((45dvh - 24px) * var(--zoom, 1)); }
-.diagram + details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.tutor-log:has(.diagram-renderer) .answer pre:has(> code.language-mermaid):not(.diagram-source pre) {
+  background: var(--surface); color: var(--muted); border-radius: 12px; padding: 20px; text-align: center;
+  & > code { display: none; }
+  &::before { content: "Drawing diagram…"; font: 500 14px var(--font-body); }
+}
+.diagram-source summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 6px; }
 .diagram-full { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; margin: 0; padding: 0; }
 .diagram-full .diagram { height: 100%; border: none; border-radius: 0; }
 .diagram-full .diagram-scroll { flex: 1; max-height: none; display: flex; }
-.diagram-full img { flex: none; max-height: calc((100dvh - 76px) * var(--zoom, 1)); }
+.diagram-full .diagram-preview { flex: none; cursor: zoom-out; }
+.diagram-full img { max-height: calc((100dvh - 76px) * var(--zoom, 1)); }
