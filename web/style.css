@@ -629,7 +629,7 @@ body:has(.panel-resize.dragging) .browser-panel { animation: none; }
   background: var(--surface); border-radius: 28px;
   box-shadow: 0 12px 40px rgb(0 0 0 / .18), 0 2px 8px rgb(0 0 0 / .1);
 }
-.tutor summary {
+.tutor > summary {
   display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 20px;
   border-radius: 28px; background: var(--accent); color: var(--accent-ink);
   cursor: pointer; font: 700 16px var(--font-head);
@@ -637,24 +637,24 @@ body:has(.panel-resize.dragging) .browser-panel { animation: none; }
 .tutor .panel-resize { top: 22px; bottom: 22px; width: 18px; left: -9px; }
 .tutor .panel-resize::after { left: 7px; width: 4px; background: var(--muted); }
 .tutor .panel-resize:is(:hover, :focus-visible, .dragging)::after { background: var(--accent); }
-.tutor summary::-webkit-details-marker { display: none; }
+.tutor > summary::-webkit-details-marker { display: none; }
 .tutor:not([open]) summary:hover { filter: brightness(1.06); }
 .tutor:not([open]) :is(small, .tutor-minimize) { display: none; }
 .tutor[open] {
   --inset: clamp(14px, 3vw, 22px);
   width: min(max(340px, var(--panel-width, 540px)), 100% - var(--right) - var(--gap)); border: 1px solid var(--line); border-radius: 22px;
 }
-.tutor[open] summary {
+.tutor[open] > summary {
   padding: 15px var(--inset); gap: 13px; font-size: 19px;
   border-radius: 22px 22px 0 0; background: var(--surface); color: var(--ink);
   border-bottom: 1px solid var(--line);
 }
-.tutor[open] summary svg {
+.tutor[open] > summary svg {
   flex: none; width: 43px; height: 43px; padding: 8px; border-radius: 14px;
   color: var(--accent); background: var(--accent-soft);
 }
-.tutor summary span { min-width: 0; }
-.tutor summary small {
+.tutor > summary span { min-width: 0; }
+.tutor > summary small {
   display: block; margin-top: 2px; color: var(--muted); font: 400 14px/1.4 var(--font-body);
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
@@ -662,7 +662,7 @@ body:has(.panel-resize.dragging) .browser-panel { animation: none; }
   display: grid; place-items: center; flex: none; margin-left: auto;
   width: 36px; height: 36px; border-radius: 10px; font-size: 24px; color: var(--muted);
 }
-.tutor summary:hover .tutor-minimize { background: var(--sunken); color: var(--ink); }
+.tutor > summary:hover .tutor-minimize { background: var(--sunken); color: var(--ink); }
 .tutor-chat {
   display: flex; flex-direction: column;
   height: calc(100dvh - 152px - var(--bottom));
@@ -709,3 +709,24 @@ body:has(.panel-resize.dragging) .browser-panel { animation: none; }
 @media (max-width: 860px) {
   .tutor { --gap: 12px; }
 }
+
+/* Tutor diagrams */
+.diagram-renderer { position: fixed; left: -10000px; width: 1000px; height: 800px; visibility: hidden; border: 0; }
+.tutor-log .answer:has(.diagram) { width: 100%; }
+.diagram { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.diagram-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 5px; background: var(--surface); }
+.diagram-tools button, .diagram-tools a {
+  font: 600 13px var(--font-body); color: var(--ink); background: transparent; border: 0;
+  padding: 6px 8px; cursor: pointer; border-radius: 6px; text-decoration: none;
+}
+.diagram-tools button:hover, .diagram-tools a:hover { background: var(--accent-soft); }
+.diagram-tools button:disabled { opacity: .45; cursor: default; }
+.diagram-tools a { margin-left: auto; }
+.diagram-scroll { overflow: auto; background: white; padding: 12px; max-height: 45dvh; }
+.diagram-scroll img { display: block; width: 100%; max-width: none; margin: auto;
+  object-fit: contain; max-height: calc((45dvh - 24px) * var(--zoom, 1)); }
+.diagram + details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.diagram-full { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; margin: 0; padding: 0; }
+.diagram-full .diagram { height: 100%; border: none; border-radius: 0; }
+.diagram-full .diagram-scroll { flex: 1; max-height: none; display: flex; }
+.diagram-full img { flex: none; max-height: calc((100dvh - 76px) * var(--zoom, 1)); }

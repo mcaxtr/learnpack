@@ -1,3 +1,5 @@
+import { renderDiagrams } from "./tutor-diagrams.js";
+
 // Each panel owns its request and draft, even if the learner changes lessons mid-reply.
 export function openTutor(panel, load, ask, markdown) {
   if (!panel.querySelector("form")) {
@@ -81,6 +83,7 @@ export function openTutor(panel, load, ask, markdown) {
       log.replaceChildren(...turns.flatMap((turn) => [
         message("question", turn.question), message("answer", turn.answer, turn.repliedAt),
       ]));
+      renderDiagrams(log);
       // Start long replies at their first line without scrolling the lesson behind the chat.
       if (log.lastElementChild) {
         log.scrollTop = log.lastElementChild.offsetTop - log.firstElementChild.offsetTop;

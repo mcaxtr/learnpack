@@ -12,7 +12,7 @@ const test = require("node:test");
 const { setTimeout: delay } = require("node:timers/promises");
 const { chromium } = require("playwright-core");
 
-const ROOT = path.resolve(__dirname, "..");
+const { reply: tutorReply, checkDiagram } = require("./tutor-fixture.cjs");
 const CID = "navigation-demo";
 const TOKEN = "navigation-test-token";
 const SERVER = [
@@ -23,7 +23,7 @@ const SERVER = [
   "import os",
   "os.environ['LEARNPACK_TUTOR_PROVIDER'] = 'openai'",
   "os.environ['OPENAI_API_KEY'] = 'test-key'",
-  "patch.dict('engine.tutor.PROVIDERS', openai=lambda *_: 'Try <b>one example</b>.\\n\\n**Steps**\\n\\n- Use `next()`.\\n\\n```python\\nprint(1)\\n```').start()",
+  `patch.dict('engine.tutor.PROVIDERS', openai=lambda *_: ${JSON.stringify(tutorReply)}).start()`,
   "root = Path(sys.argv[1])",
   "httpd, _ = serve(0, root / 'courses', root / 'data', 'navigation-test-token')",
   "print(f'http://127.0.0.1:{httpd.server_address[1]}', flush=True)",
@@ -76,7 +76,7 @@ async function navigationPage(t, { web = false, keyboard = false } = {}) {
     done: [], last: "", checklist: { retained: true }, links: {}, passed: ["prior-exercise"],
   };
   await fs.writeFile(path.join(data, "state.json"), JSON.stringify(initialState));
-  server = spawn(process.env.PYTHON || "python3", ["-u", "-c", web ? WEB_SERVER : SERVER, temporary], { cwd: ROOT });
+  server = spawn(process.env.PYTHON || "python3", ["-u", "-c", web ? WEB_SERVER : SERVER, temporary], { cwd: path.resolve(__dirname, "..") });
   let stderr = "";
   server.stderr.on("data", (chunk) => { stderr += chunk; });
   const lines = readline.createInterface({ input: server.stdout });
@@ -284,6 +284,7 @@ test("Tutor chat follows the lesson across navigation and reload", { timeout: 60
   assert.equal(await answer.locator("pre code.language-python").textContent(), "print(1)\n");
   assert.equal(await answer.locator("b").count(), 0);
   assert.ok((await page.locator(".tutor").boundingBox()).height > page.viewportSize().height - 130);
+  await checkDiagram(page);
   await page.getByLabel("Minimize AI tutor").click();
   await page.locator("#next-lesson").click();
   await page.getByRole("heading", { name: "Second lesson", exact: true }).waitFor();
