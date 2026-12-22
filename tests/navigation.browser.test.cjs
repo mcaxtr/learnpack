@@ -12,7 +12,7 @@ const test = require("node:test");
 const { setTimeout: delay } = require("node:timers/promises");
 const { chromium } = require("playwright-core");
 
-const { reply: tutorReply, checkDiagram } = require("./tutor-fixture.cjs");
+const { provider, checkStreaming, checkDiagram } = require("./tutor-fixture.cjs");
 const CID = "navigation-demo";
 const TOKEN = "navigation-test-token";
 const SERVER = [
@@ -23,7 +23,7 @@ const SERVER = [
   "import os",
   "os.environ['LEARNPACK_TUTOR_PROVIDER'] = 'openai'",
   "os.environ['OPENAI_API_KEY'] = 'test-key'",
-  `patch.dict('engine.tutor.PROVIDERS', openai=lambda *_: ${JSON.stringify(tutorReply)}).start()`,
+  ...provider,
   "root = Path(sys.argv[1])",
   "httpd, _ = serve(0, root / 'courses', root / 'data', 'navigation-test-token')",
   "print(f'http://127.0.0.1:{httpd.server_address[1]}', flush=True)",
@@ -125,7 +125,7 @@ async function navigationPage(t, { web = false, keyboard = false } = {}) {
     return state();
   };
   const tick = (id) => page.locator('a.side-link[href="#/' + CID + "/l/" + id + '"] .tick');
-  return { page, base, lesson, state, savedAfter, tick, errors };
+  return { page, base, lesson, state, savedAfter, tick, errors, resume: () => server.stdin.write("\n") };
 }
 
 test("Next completes the lesson and preserves navigation and manual completion", { timeout: 60_000 }, async (t) => {
@@ -251,7 +251,7 @@ for (const web of [false, true]) {
 }
 
 test("Tutor chat follows the lesson across navigation and reload", { timeout: 60_000 }, async (t) => {
-  const { page, lesson, errors } = await navigationPage(t);
+  const { page, lesson, errors, resume } = await navigationPage(t);
   const openChat = async () => {
     await page.getByLabel("Ask the AI tutor", { exact: true }).click();
     await page.locator(".tutor form:not([aria-busy]) button:enabled").waitFor();
@@ -271,7 +271,7 @@ test("Tutor chat follows the lesson across navigation and reload", { timeout: 60
   await input.press("Escape");
   await openChat();
   assert.equal(await input.inputValue(), "Why use []?");
-  await input.press("Enter");
+  await checkStreaming(page, input, resume);
   const reply = page.getByRole("log").getByText("Try <b>one example</b>.");
   await reply.waitFor();
   const time = page.locator(".tutor .answer time");

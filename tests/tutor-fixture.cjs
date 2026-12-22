@@ -8,6 +8,26 @@ const reply = [
   "```mermaid", "invalid!", "```",
 ].join("\n");
 
+// Pause the provider until the browser has displayed the first part of the reply.
+const provider = [
+  "def reply(*args):",
+  `    first, rest = ${JSON.stringify(reply)}.split('\\n', 1)`,
+  "    yield first",
+  "    input()",
+  "    yield '\\n' + rest",
+  "patch.dict('engine.tutor.PROVIDERS', openai=reply).start()",
+];
+
+async function checkStreaming(page, input, resume) {
+  await input.press("Enter");
+  const log = page.getByRole("log");
+  await log.getByText("Try <b>one example</b>.").waitFor();
+  assert.equal(await input.inputValue(), "");
+  assert.equal(await log.getByText("Why use []?", { exact: true }).count(), 1);
+  assert.equal(await log.locator("time").count(), 0);
+  resume();
+}
+
 async function checkDiagram(page) {
   const view = page.locator(".diagram");
   await view.locator("img").evaluate(img => img.decode());
@@ -33,4 +53,4 @@ async function checkDiagram(page) {
   assert.equal(await page.locator(".answer pre:visible code.language-mermaid").textContent(), "invalid!\n");
 }
 
-module.exports = { reply, checkDiagram };
+module.exports = { provider, checkStreaming, checkDiagram };

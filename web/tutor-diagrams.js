@@ -76,7 +76,7 @@ function diagramView() {
 
 export function renderDiagrams(log) {
   log.querySelector(".diagram-renderer")?.remove();
-  const blocks = [...log.querySelectorAll(".answer pre > code.language-mermaid")];
+  const blocks = [...log.querySelectorAll(".answer:not(.pending) pre > code.language-mermaid")];
   if (!blocks.length) return;
   const style = getComputedStyle(log);
   const color = name => style.getPropertyValue("--" + name).trim();

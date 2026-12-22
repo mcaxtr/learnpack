@@ -28,11 +28,12 @@ const store = {
 const STATIC = window.LEARN_TOKEN === "__" + "TOKEN__";
 
 // Calls the course API: the local server over fetch, or LocalBackend in the web version.
-async function api(path, { method = "GET", body, text = false } = {}) {
+async function api(path, { method = "GET", body, text = false, stream } = {}) {
   if (STATIC) return window.LocalBackend.api(path, { method, body });
   const res = await fetch("api" + path, {
     method,
-    headers: { "X-Learn-Token": window.LEARN_TOKEN, ...(body !== undefined && !text ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-Learn-Token": window.LEARN_TOKEN, ...(stream ? { Accept: "text/event-stream" } : {}),
+      ...(body !== undefined && !text ? { "Content-Type": "application/json" } : {}) },
     body: body === undefined ? undefined : text ? body : JSON.stringify(body),
   });
   if (!res.ok && res.headers.get("Content-Type")?.includes("json")) {
@@ -40,6 +41,10 @@ async function api(path, { method = "GET", body, text = false } = {}) {
     throw new Error(detail.error || res.statusText, { cause: detail });
   }
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (stream) {
+    if (!res.headers.get("Content-Type")?.startsWith("text/event-stream")) throw new Error("Reload to reconnect to the tutor.");
+    return stream(res.body);
+  }
   return (res.headers.get("Content-Type") || "").includes("json") ? res.json() : res.text();
 }
 
@@ -701,7 +706,7 @@ function renderLesson(id) {
       try {
         const { openTutor } = await import("./tutor.js");
         if (!panel.open || !panel.isConnected) return;
-        openTutor(panel, () => api(path), (body) => api(path, { method: "POST", body }), md);
+        openTutor(panel, () => api(path), (body, stream) => api(path, { method: "POST", body, stream }), md);
       } catch {
         panel.open = false;
         toastError("Couldn’t open the tutor. Try again.");

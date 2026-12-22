@@ -23,7 +23,7 @@ from engine.pack import (COVER_TYPES, ID_RE, PackError, cover_files, find_practi
 from engine.app import App, plain_text, write_atomic
 from engine.browse import BrowseError, browse
 from engine.runner import check_code, run_code
-from engine.tutor import tutor_request
+from engine.tutor_http import serve_tutor
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -166,7 +166,7 @@ def make_handler(app: App, port: int):
                 return self.send(200, public_course(course))
             if len(rest) == 2 and rest[0] == "tutor" and method in ("GET", "POST"):
                 path = app.file(cid, "tutor", rest[1], ".json")
-                return self.send(*tutor_request(course, rest[1], path, self.body() if method == "POST" else None))
+                return serve_tutor(self, course, rest[1], path)
             if rest == ["state"]:
                 if method == "GET":
                     return self.send(200, app.state(cid))

@@ -1,5 +1,30 @@
 import { renderDiagrams } from "./tutor-diagrams.js";
 
+// The local server sends one JSON object per SSE data line. Network chunks
+// can split a line or contain several events. Only a saved turn completes it.
+async function readReply(body, onDelta) {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error("Reply interrupted. Reopen the tutor to check chat history.");
+      pending += value;
+      const lines = pending.split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const event = JSON.parse(line.slice(5));
+        if (event.error) throw new Error(event.error);
+        if (event.turn) return event.turn;
+        if (typeof event.delta === "string") onDelta(event.delta);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 // Each panel owns its request and draft, even if the learner changes lessons mid-reply.
 export function openTutor(panel, load, ask, markdown) {
   if (!panel.querySelector("form")) {
@@ -51,6 +76,7 @@ export function openTutor(panel, load, ask, markdown) {
   const renderer = new marked.Renderer();
   renderer.html = esc;
   renderer.image = (url, title, alt) => esc(alt);
+  const format = text => markdown(text, { renderer, breaks: true });
 
   function message(kind, text, repliedAt) {
     const item = document.createElement("div");
@@ -67,33 +93,79 @@ export function openTutor(panel, load, ask, markdown) {
     item.className = kind;
     const content = document.createElement("div");
     content.className = "prose";
-    content.innerHTML = markdown(text, { renderer, breaks: true });
+    content.innerHTML = format(text);
     item.append(label, content);
     return item;
   }
 
   let turnCount;
+  async function loadHistory() {
+    const turns = await load();
+    turnCount = turns.length;
+    start.hidden = turnCount > 0;
+    log.replaceChildren(...turns.flatMap(turn => [
+      message("question", turn.question), message("answer", turn.answer, turn.repliedAt),
+    ]));
+    renderDiagrams(log);
+    if (log.lastElementChild) {
+      log.scrollTop = log.lastElementChild.offsetTop - log.firstElementChild.offsetTop;
+    }
+  }
+
+  async function send(question) {
+    const draft = input.value;
+    const sent = message("question", question);
+    const reply = message("answer", "Thinking…");
+    reply.classList.add("pending");
+    input.value = "";
+    start.hidden = true;
+    log.append(sent, reply);
+    log.scrollTop = log.scrollHeight;
+
+    // Keep following the reply unless the learner has scrolled up to read.
+    function updateReply(paint) {
+      const follow = log.scrollHeight - log.clientHeight - log.scrollTop < 24;
+      paint();
+      if (follow) log.scrollTop = log.scrollHeight;
+    }
+
+    let text = "";
+    let frame;
+    function showDelta(delta) {
+      text += delta;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        updateReply(() => { reply.querySelector(".prose").innerHTML = format(text); });
+      });
+    }
+
+    let turn;
+    try {
+      turn = await ask({ question, turns: turnCount }, body => readReply(body, showDelta));
+    } catch (error) {
+      sent.remove();
+      reply.remove();
+      input.value = draft;
+      start.hidden = turnCount > 0;
+      throw error;
+    } finally {
+      cancelAnimationFrame(frame);
+    }
+    turnCount++;
+    const answer = message("answer", turn.answer, turn.repliedAt);
+    updateReply(() => reply.replaceWith(answer));
+    renderDiagrams(answer);
+  }
+
   async function update(question) {
     form.setAttribute("aria-busy", "true");
     button.disabled = true;
     input.readOnly = true;
-    status.textContent = question ? "Waiting for a reply…" : "Loading chat…";
+    status.textContent = question ? "" : "Loading chat…";
     try {
-      const turns = question ? await ask({ question, turns: turnCount }) : await load();
-      turnCount = turns.length;
-      start.hidden = turnCount > 0;
-      log.replaceChildren(...turns.flatMap((turn) => [
-        message("question", turn.question), message("answer", turn.answer, turn.repliedAt),
-      ]));
-      renderDiagrams(log);
-      // Start long replies at their first line without scrolling the lesson behind the chat.
-      if (log.lastElementChild) {
-        log.scrollTop = log.lastElementChild.offsetTop - log.firstElementChild.offsetTop;
-      }
-      if (question) {
-        input.value = "";
-        if (panel.open && panel.contains(document.activeElement)) input.focus({ preventScroll: true });
-      }
+      if (question) await send(question);
+      else await loadHistory();
       status.textContent = "";
       button.disabled = false;
     } catch (error) {
@@ -102,6 +174,7 @@ export function openTutor(panel, load, ask, markdown) {
     } finally {
       form.removeAttribute("aria-busy");
       input.readOnly = false;
+      if (panel.open && form.contains(document.activeElement)) input.focus({ preventScroll: true });
     }
   }
 

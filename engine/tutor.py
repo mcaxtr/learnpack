@@ -49,14 +49,26 @@ def lesson_messages(lesson, turns, question):
     return messages
 
 
-def post_json(url, headers, payload):
-    request = Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", **headers})
+def provider_events(url, headers, payload):
+    request = Request(url, data=json.dumps({**payload, "stream": True}).encode(),
+                      headers={"Content-Type": "application/json", "Accept": "text/event-stream", **headers})
     with urlopen(request, timeout=45) as response:
-        return json.load(response)
+        lines = []
+        for raw in response:
+            line = raw.rstrip(b"\r\n")
+            if line.startswith(b"data:"):
+                lines.append(line[5:].lstrip(b" "))
+            elif not line and lines:
+                event = json.loads(b"\n".join(lines))
+                lines.clear()
+                if event["type"] == "error":
+                    raise ValueError("Provider error")
+                yield event
+    raise ValueError("Stream ended without completion")
 
 
 def ask_claude(key, model, messages):
-    result = post_json("https://api.anthropic.com/v1/messages", {
+    events = provider_events("https://api.anthropic.com/v1/messages", {
         "anthropic-version": "2023-06-01", "x-api-key": key,
     }, {
         "model": model or "claude-haiku-5-5",
@@ -64,13 +76,21 @@ def ask_claude(key, model, messages):
         "system": INSTRUCTIONS,
         "messages": messages,
     })
-    if result.get("stop_reason") == "max_tokens":
-        raise ValueError("Incomplete reply")
-    return "\n".join(block["text"] for block in result["content"] if block["type"] == "text")
+    complete = False
+    for event in events:
+        kind = event["type"]
+        if kind == "content_block_delta" and event["delta"]["type"] == "text_delta":
+            yield event["delta"]["text"]
+        elif kind == "message_delta":
+            complete = event["delta"].get("stop_reason") in ("end_turn", "stop_sequence")
+        elif kind == "message_stop":
+            if not complete:
+                raise ValueError("Incomplete reply")
+            return
 
 
 def ask_openai(key, model, messages):
-    result = post_json("https://api.openai.com/v1/responses", {
+    events = provider_events("https://api.openai.com/v1/responses", {
         "Authorization": f"Bearer {key}",
     }, {
         "model": model or "gpt-4.1-mini",
@@ -79,13 +99,14 @@ def ask_openai(key, model, messages):
         "instructions": INSTRUCTIONS,
         "input": messages,
     })
-    if result["status"] != "completed":
-        raise ValueError("Incomplete reply")
-    return "\n".join(
-        part["text"]
-        for item in result["output"] if item["type"] == "message" and item["role"] == "assistant"
-        for part in item["content"] if part["type"] == "output_text"
-    )
+    for event in events:
+        kind = event["type"]
+        if kind == "response.output_text.delta":
+            yield event["delta"]
+        elif kind == "response.completed":
+            return
+        elif kind in ("response.failed", "response.incomplete"):
+            raise ValueError("Incomplete reply")
 
 
 PROVIDERS = {"anthropic": ask_claude, "openai": ask_openai}
@@ -98,7 +119,7 @@ def provider_name(settings):
     return "anthropic" if settings.get("ANTHROPIC_API_KEY") else "openai"
 
 
-def tutor_request(course: dict, lesson_id: str, path: Path, body: bytes | None):
+def tutor_request(course: dict, lesson_id: str, path: Path, body: bytes | None, on_delta=None):
     lesson = next((item for _, item in lessons(course) if item["id"] == lesson_id), None)
     if lesson is None:
         return 404, {"error": "Lesson not found."}
@@ -107,7 +128,7 @@ def tutor_request(course: dict, lesson_id: str, path: Path, body: bytes | None):
             return 409, {"error": "A reply is in progress. Reopen the tutor shortly."}
         _pending.add(path)
     try:
-        return conversation(path, lesson, body)
+        return conversation(path, lesson, body, on_delta)
     except (OSError, ValueError):
         return 500, {"error": "Could not read or save this lesson’s chat."}
     finally:
@@ -115,7 +136,7 @@ def tutor_request(course: dict, lesson_id: str, path: Path, body: bytes | None):
             _pending.remove(path)
 
 
-def conversation(path, lesson, body):
+def conversation(path, lesson, body, on_delta):
     turns = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     if not isinstance(turns, list) or not all(
         isinstance(turn, dict) and all(isinstance(turn.get(k), str) for k in ("question", "answer"))
@@ -143,7 +164,15 @@ def conversation(path, lesson, body):
         return 503, {"error": f"Set {required} in LearnPack’s .env file to use the tutor."}
     messages = lesson_messages(lesson, turns, question.strip())
     try:
-        answer = PROVIDERS[provider](settings[key_name], settings.get("LEARNPACK_TUTOR_MODEL"), messages).strip()
+        chunks = []
+        for text in PROVIDERS[provider](settings[key_name], settings.get("LEARNPACK_TUTOR_MODEL"), messages):
+            if not isinstance(text, str):
+                raise ValueError("Invalid text")
+            if text:
+                chunks.append(text)
+                if on_delta:
+                    on_delta(text)
+        answer = "".join(chunks).strip()
         if not answer:
             raise ValueError("Empty reply")
     except HTTPError as error:

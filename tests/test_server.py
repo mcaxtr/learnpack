@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from engine import tutor
 from server import serve
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -112,7 +113,10 @@ def test_lesson_tutor(base, monkeypatch, tutor_env):
         assert request.full_url == "https://api.anthropic.com/v1/messages"
         assert request.get_header("X-api-key") == "test-key"
         requests.append(json.loads(request.data))
-        return BytesIO(b'{"content":[{"type":"text","text":"Try an example."}]}')
+        assert requests[-1]["stream"]
+        return events({"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Try an example."}},
+                      {"type": "message_delta", "delta": {"stop_reason": "end_turn"}},
+                      {"type": "message_stop"})
 
     tutor_env["ANTHROPIC_API_KEY"] = "test-key"
     monkeypatch.setattr("engine.tutor.urlopen", claude)
@@ -164,9 +168,9 @@ def test_openai_tutor(base, monkeypatch, tutor_env, explicit):
         assert payload["model"] == ("custom-model" if explicit else "gpt-4.1-mini")
         assert payload["store"] is False
         assert "Lessons are **Markdown**" in payload["input"][0]["content"]
-        message = {"type": "message", "role": "assistant",
-                   "content": [{"type": "output_text", "text": "Try a list."}]}
-        return BytesIO(json.dumps({"status": "completed", "output": [{"type": "reasoning"}, message]}).encode())
+        assert payload["stream"]
+        return events({"type": "response.created"}, {"type": "response.output_text.delta", "delta": "Try "},
+                      {"type": "response.output_text.delta", "delta": "a list."}, {"type": "response.completed"})
 
     monkeypatch.setattr("engine.tutor.urlopen", respond)
     before = int(time.time() * 1000)
@@ -178,9 +182,52 @@ def test_openai_tutor(base, monkeypatch, tutor_env, explicit):
     assert req(url)[1] == body
 
 
-def test_incomplete_openai_reply_is_not_saved(base, monkeypatch, tutor_env):
+@pytest.mark.parametrize(("provider", "partial", "ending"), [
+    ("OPENAI", {"type": "response.output_text.delta", "delta": "Partial"}, [{"type": "response.incomplete"}]),
+    ("OPENAI", {"type": "response.output_text.delta", "delta": "Partial"}, []),
+    ("ANTHROPIC", {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Partial"}},
+     [{"type": "message_delta", "delta": {"stop_reason": "max_tokens"}}, {"type": "message_stop"}]),
+])
+def test_incomplete_reply_is_not_saved(base, monkeypatch, tutor_env, provider, partial, ending):
     url = base + "/api/courses/my-course/tutor/first-lesson"
-    tutor_env["OPENAI_API_KEY"] = "test-key"
-    monkeypatch.setattr("engine.tutor.urlopen", lambda *a, **kw: BytesIO(b'{"status":"incomplete"}'))
+    tutor_env[provider + "_API_KEY"] = "test-key"
+    monkeypatch.setattr(tutor, "urlopen", lambda *a, **kw: events(partial, *ending))
     assert req(url, "POST", b'{"question":"Example?", "turns":0}')[0] == 502
     assert json.loads(req(url)[1]) == []
+
+
+def events(*items):
+    return BytesIO(b"".join(b"data: " + json.dumps(item).encode() + b"\n\n" for item in items))
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_streaming_tutor(base, monkeypatch, tutor_env, complete):
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    tutor_env["OPENAI_API_KEY"] = "test-key"
+    resume = threading.Event()
+
+    def chunks(*_):
+        yield "First "
+        assert resume.wait(5), "The client must see the first chunk before generation ends"
+        yield "part."
+        if not complete:
+            raise ValueError("private provider error")
+
+    monkeypatch.setitem(tutor.PROVIDERS, "openai", chunks)
+    request = urllib.request.Request(url, data=b'{"question":"Explain", "turns":0}',
+                                     headers={"X-Learn-Token": TOKEN, "Accept": "text/event-stream"})
+    with urllib.request.urlopen(request, timeout=4) as response:
+        try:
+            assert response.headers.get_content_type() == "text/event-stream"
+            assert json.loads(response.readline().removeprefix(b"data: ")) == {"delta": "First "}
+        finally:
+            resume.set()
+        rest = [json.loads(line[6:]) for line in response if line.startswith(b"data: ")]
+    assert rest[0] == {"delta": "part."}
+    saved = json.loads(req(url)[1])
+    if complete:
+        assert saved == [rest[1]["turn"]]
+        assert saved[0]["answer"] == "First part."
+    else:
+        assert "error" in rest[1] and "private" not in rest[1]["error"]
+        assert saved == []
