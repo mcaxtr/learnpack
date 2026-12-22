@@ -1,6 +1,7 @@
 """Lesson-scoped conversations for the local server."""
 import json
 import threading
+import time
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -145,6 +146,6 @@ def conversation(path, lesson, body):
         return 502, {"error": "The provider rejected the request. Check your model and API credits."}
     except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
         return 502, {"error": "Could not get a complete reply from the tutor. Try again."}
-    turns.append({"question": question.strip(), "answer": answer})
+    turns.append({"question": question.strip(), "answer": answer, "repliedAt": int(time.time() * 1000)})
     write_atomic(path, json.dumps(turns, ensure_ascii=False))
     return 200, turns

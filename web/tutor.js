@@ -45,10 +45,18 @@ export function openTutor(panel, load, ask, markdown) {
   renderer.html = esc;
   renderer.image = (url, title, alt) => esc(alt);
 
-  function message(kind, text) {
+  function message(kind, text, repliedAt) {
     const item = document.createElement("div");
     const label = document.createElement("strong");
     label.textContent = kind === "question" ? "You" : "Tutor";
+    if (Number.isFinite(repliedAt)) {
+      const date = new Date(repliedAt);
+      const time = document.createElement("time");
+      time.dateTime = date.toISOString();
+      time.title = fmtLong(repliedAt);
+      time.textContent = fmtTime(date);
+      label.append(" ", time);
+    }
     item.className = kind;
     const content = document.createElement("div");
     content.className = "prose";
@@ -68,7 +76,7 @@ export function openTutor(panel, load, ask, markdown) {
       turnCount = turns.length;
       start.hidden = turnCount > 0;
       log.replaceChildren(...turns.flatMap((turn) => [
-        message("question", turn.question), message("answer", turn.answer),
+        message("question", turn.question), message("answer", turn.answer, turn.repliedAt),
       ]));
       // Start long replies at their first line without scrolling the lesson behind the chat.
       if (log.lastElementChild) {

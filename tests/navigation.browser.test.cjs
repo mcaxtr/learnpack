@@ -274,6 +274,10 @@ test("Tutor chat follows the lesson across navigation and reload", { timeout: 60
   await input.press("Enter");
   const reply = page.getByRole("log").getByText("Try <b>one example</b>.");
   await reply.waitFor();
+  const time = page.locator(".tutor .answer time");
+  const sent = await time.getAttribute("datetime");
+  assert.ok(Number.isFinite(Date.parse(sent)));
+  assert.ok(await time.textContent());
   const answer = page.locator(".tutor .answer .prose");
   assert.equal(await answer.locator("strong").textContent(), "Steps");
   assert.equal(await answer.locator("li code").textContent(), "next()");
@@ -289,6 +293,7 @@ test("Tutor chat follows the lesson across navigation and reload", { timeout: 60
   await page.reload();
   await openChat();
   await reply.waitFor();
+  assert.equal(await time.getAttribute("datetime"), sent);
   assert.match(await page.getByRole("log").textContent(), /Why use/);
   assert.deepEqual(errors, []);
 });

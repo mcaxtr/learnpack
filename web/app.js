@@ -112,11 +112,12 @@ document.execCommand("defaultParagraphSeparator", false, "div");
 
 const DAY = 864e5;
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const fmtTime = (date) => date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 const fmtLong = (ms) => new Date(ms).toLocaleString(undefined, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 // Note list timestamp: time today, "Yesterday", a weekday this week, else the date.
 function fmtShort(ms) {
   const d = new Date(ms), age = startOfDay(new Date()) - startOfDay(d);
-  if (age <= 0) return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (age <= 0) return fmtTime(d);
   if (age === DAY) return "Yesterday";
   if (age < 7 * DAY) return d.toLocaleDateString(undefined, { weekday: "long" });
   return d.toLocaleDateString();

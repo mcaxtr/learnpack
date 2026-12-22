@@ -2,6 +2,7 @@
 import json
 import shutil
 import threading
+import time
 from io import BytesIO
 import urllib.error
 import urllib.request
@@ -168,9 +169,12 @@ def test_openai_tutor(base, monkeypatch, tutor_env, explicit):
         return BytesIO(json.dumps({"status": "completed", "output": [{"type": "reasoning"}, message]}).encode())
 
     monkeypatch.setattr("engine.tutor.urlopen", respond)
+    before = int(time.time() * 1000)
     status, body = req(url, "POST", b'{"question":"Example?", "turns":0}')
     assert status == 200
-    assert json.loads(body) == [{"question": "Example?", "answer": "Try a list."}]
+    turn, = json.loads(body)
+    assert before <= turn.pop("repliedAt") <= int(time.time() * 1000)
+    assert turn == {"question": "Example?", "answer": "Try a list."}
     assert req(url)[1] == body
 
 

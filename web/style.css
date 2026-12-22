@@ -679,6 +679,7 @@ body.resizing .browser-panel { animation: none; }
 .tutor-log .question { margin-left: auto; max-width: 86%; background: var(--accent-soft); border-bottom-right-radius: 5px; }
 .tutor-log .answer { background: var(--bg); border-bottom-left-radius: 5px; }
 .tutor-log > div > strong { display: block; color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+.tutor-log time { margin-left: 4px; font-weight: 400; font-size: 12px; }
 .tutor-log .prose { font-size: 16px; }
 .tutor-log .prose :is(h1, h2, h3, h4) { font-size: 1.12em; margin: 1em 0 .4em; }
 .tutor-log .prose :is(ul, ol) { padding-left: 1.5em; }
