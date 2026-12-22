@@ -44,8 +44,8 @@ async function api(path, { method = "GET", body, text = false } = {}) {
 }
 
 // Markdown to safe HTML, with code highlighting and external links opening in a new tab.
-function md(text) {
-  const html = DOMPurify.sanitize(marked.parse(text || ""), { ADD_ATTR: ["target"] });
+function md(text, options) {
+  const html = DOMPurify.sanitize(marked.parse(text || "", options), { ADD_ATTR: ["target"] });
   const div = document.createElement("div");
   div.innerHTML = html;
   div.querySelectorAll("pre code").forEach((el) => { try { hljs.highlightElement(el); } catch (e) {} });
@@ -699,7 +699,7 @@ function renderLesson(id) {
       try {
         const { openTutor } = await import("./tutor.js");
         if (!panel.open || !panel.isConnected) return;
-        openTutor(panel, () => api(path), (body) => api(path, { method: "POST", body }));
+        openTutor(panel, () => api(path), (body) => api(path, { method: "POST", body }), md);
       } catch {
         panel.open = false;
         toastError("Couldn’t open the tutor. Try again.");

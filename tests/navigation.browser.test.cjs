@@ -23,7 +23,7 @@ const SERVER = [
   "import os",
   "os.environ['LEARNPACK_TUTOR_PROVIDER'] = 'openai'",
   "os.environ['OPENAI_API_KEY'] = 'test-key'",
-  "patch.dict('engine.tutor.PROVIDERS', openai=lambda *_: 'Try <b>one example</b>.').start()",
+  "patch.dict('engine.tutor.PROVIDERS', openai=lambda *_: 'Try <b>one example</b>.\\n\\n**Steps**\\n\\n- Use `next()`.\\n\\n```python\\nprint(1)\\n```').start()",
   "root = Path(sys.argv[1])",
   "httpd, _ = serve(0, root / 'courses', root / 'data', 'navigation-test-token')",
   "print(f'http://127.0.0.1:{httpd.server_address[1]}', flush=True)",
@@ -274,6 +274,12 @@ test("Tutor chat follows the lesson across navigation and reload", { timeout: 60
   await input.press("Enter");
   const reply = page.getByRole("log").getByText("Try <b>one example</b>.");
   await reply.waitFor();
+  const answer = page.locator(".tutor .answer .prose");
+  assert.equal(await answer.locator("strong").textContent(), "Steps");
+  assert.equal(await answer.locator("li code").textContent(), "next()");
+  assert.equal(await answer.locator("pre code.language-python").textContent(), "print(1)\n");
+  assert.equal(await answer.locator("b").count(), 0);
+  assert.ok((await page.locator(".tutor").boundingBox()).height > page.viewportSize().height - 130);
   await page.getByLabel("Minimize AI tutor").click();
   await page.locator("#next-lesson").click();
   await page.getByRole("heading", { name: "Second lesson", exact: true }).waitFor();

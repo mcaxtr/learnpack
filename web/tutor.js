@@ -1,5 +1,5 @@
 // Each panel owns its request and draft, even if the learner changes lessons mid-reply.
-export function openTutor(panel, load, ask) {
+export function openTutor(panel, load, ask, markdown) {
   if (!panel.querySelector("form")) {
     panel.insertAdjacentHTML("beforeend", `
       <div class="tutor-chat">
@@ -40,12 +40,20 @@ export function openTutor(panel, load, ask) {
   input.focus({ preventScroll: true });
   if (form.matches("[aria-busy=true]")) return;
 
+  // Keep example HTML visible and avoid loading remote images from chat messages.
+  const renderer = new marked.Renderer();
+  renderer.html = esc;
+  renderer.image = (url, title, alt) => esc(alt);
+
   function message(kind, text) {
-    const item = document.createElement("p");
+    const item = document.createElement("div");
     const label = document.createElement("strong");
     label.textContent = kind === "question" ? "You" : "Tutor";
     item.className = kind;
-    item.append(label, text);
+    const content = document.createElement("div");
+    content.className = "prose";
+    content.innerHTML = markdown(text, { renderer, breaks: true });
+    item.append(label, content);
     return item;
   }
 
@@ -62,7 +70,10 @@ export function openTutor(panel, load, ask) {
       log.replaceChildren(...turns.flatMap((turn) => [
         message("question", turn.question), message("answer", turn.answer),
       ]));
-      log.scrollTop = log.scrollHeight;
+      // Start long replies at their first line without scrolling the lesson behind the chat.
+      if (log.lastElementChild) {
+        log.scrollTop = log.lastElementChild.offsetTop - log.firstElementChild.offsetTop;
+      }
       if (question) {
         input.value = "";
         if (panel.open && panel.contains(document.activeElement)) input.focus({ preventScroll: true });
