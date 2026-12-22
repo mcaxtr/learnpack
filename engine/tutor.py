@@ -21,7 +21,7 @@ _pending = set()
 _lock_guard = threading.Lock()
 
 
-def ask_claude(settings, lesson, turns, question):
+def lesson_messages(lesson, turns, question):
     context = {
         "title": lesson["title"],
         "body": lesson["body"],
@@ -36,23 +36,56 @@ def ask_claude(settings, lesson, turns, question):
         messages.append({"role": "assistant", "content": turn["answer"]})
     messages.append({"role": "user", "content": question})
     messages[0]["content"] = "Lesson material\n" + json.dumps(context, ensure_ascii=False) + "\n\n" + messages[0]["content"]
-    payload = {
-        "model": settings.get("LEARNPACK_TUTOR_MODEL") or "claude-haiku-5-5",
+    return messages
+
+
+def post_json(url, headers, payload):
+    request = Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", **headers})
+    with urlopen(request, timeout=45) as response:
+        return json.load(response)
+
+
+def ask_claude(key, model, messages):
+    result = post_json("https://api.anthropic.com/v1/messages", {
+        "anthropic-version": "2023-06-01", "x-api-key": key,
+    }, {
+        "model": model or "claude-haiku-5-5",
         "max_tokens": 1500,
         "system": INSTRUCTIONS,
         "messages": messages,
-    }
-    request = Request("https://api.anthropic.com/v1/messages", data=json.dumps(payload).encode(),
-                      headers={"Content-Type": "application/json", "anthropic-version": "2023-06-01",
-                               "x-api-key": settings["ANTHROPIC_API_KEY"]})
-    with urlopen(request, timeout=45) as response:
-        result = json.load(response)
+    })
     if result.get("stop_reason") == "max_tokens":
         raise ValueError("Incomplete reply")
-    answer = "\n".join(block["text"] for block in result["content"] if block["type"] == "text").strip()
-    if not answer:
-        raise ValueError("Empty reply")
-    return answer
+    return "\n".join(block["text"] for block in result["content"] if block["type"] == "text")
+
+
+def ask_openai(key, model, messages):
+    result = post_json("https://api.openai.com/v1/responses", {
+        "Authorization": f"Bearer {key}",
+    }, {
+        "model": model or "gpt-4.1-mini",
+        "max_output_tokens": 1500,
+        "store": False,
+        "instructions": INSTRUCTIONS,
+        "input": messages,
+    })
+    if result["status"] != "completed":
+        raise ValueError("Incomplete reply")
+    return "\n".join(
+        part["text"]
+        for item in result["output"] if item["type"] == "message" and item["role"] == "assistant"
+        for part in item["content"] if part["type"] == "output_text"
+    )
+
+
+PROVIDERS = {"anthropic": ask_claude, "openai": ask_openai}
+
+
+def provider_name(settings):
+    configured = settings.get("LEARNPACK_TUTOR_PROVIDER", "").strip().lower()
+    if configured:
+        return configured
+    return "anthropic" if settings.get("ANTHROPIC_API_KEY") else "openai"
 
 
 def tutor_request(course: dict, lesson_id: str, path: Path, body: bytes | None):
@@ -91,18 +124,26 @@ def conversation(path, lesson, body):
     if data.get("turns") != len(turns):
         return 409, {"error": "Chat changed. Close and reopen the tutor to load new replies."}
     settings = project_env()
-    if not settings.get("ANTHROPIC_API_KEY"):
-        return 503, {"error": "Set ANTHROPIC_API_KEY in LearnPack’s .env file to use the tutor."}
+    provider = provider_name(settings)
+    if provider not in PROVIDERS:
+        return 503, {"error": "Set LEARNPACK_TUTOR_PROVIDER to openai or anthropic."}
+    key_name = f"{provider.upper()}_API_KEY"
+    if not settings.get(key_name):
+        required = key_name if settings.get("LEARNPACK_TUTOR_PROVIDER") else "OPENAI_API_KEY or ANTHROPIC_API_KEY"
+        return 503, {"error": f"Set {required} in LearnPack’s .env file to use the tutor."}
+    messages = lesson_messages(lesson, turns, question.strip())
     try:
-        answer = ask_claude(settings, lesson, turns, question.strip())
+        answer = PROVIDERS[provider](settings[key_name], settings.get("LEARNPACK_TUTOR_MODEL"), messages).strip()
+        if not answer:
+            raise ValueError("Empty reply")
     except HTTPError as error:
         if error.code in (401, 403):
-            return 502, {"error": "Check your Anthropic API key and model access."}
+            return 502, {"error": "Check your API key and model access."}
         if error.code == 429:
-            return 429, {"error": "Claude is busy. Try again later."}
-        return 502, {"error": "Claude rejected the request. Check your model and API credits."}
+            return 429, {"error": "The tutor is busy. Try again later."}
+        return 502, {"error": "The provider rejected the request. Check your model and API credits."}
     except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
-        return 502, {"error": "Could not get a complete reply from Claude. Try again."}
+        return 502, {"error": "Could not get a complete reply from the tutor. Try again."}
     turns.append({"question": question.strip(), "answer": answer})
     write_atomic(path, json.dumps(turns, ensure_ascii=False))
     return 200, turns

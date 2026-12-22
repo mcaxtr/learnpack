@@ -86,10 +86,11 @@ The full walkthrough, including API keys for the AI course and troubleshooting, 
 
 ### Ask the AI tutor (downloaded version)
 
-Set `ANTHROPIC_API_KEY` in the `.env` file beside `server.py`. Open a lesson and select **Ask the AI tutor**.
-The default model is `claude-haiku-5-5`. Set `LEARNPACK_TUTOR_MODEL` to choose another Claude model.
+Set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the `.env` file beside `server.py`. Open a lesson and select **Ask the AI tutor**.
+With both keys configured, LearnPack uses Anthropic. Set `LEARNPACK_TUTOR_PROVIDER` to `openai` or `anthropic` to select a provider explicitly.
+The default models are `gpt-4.1-mini` for OpenAI and `claude-haiku-5-5` for Anthropic. Set `LEARNPACK_TUTOR_MODEL` to override the model.
 
-Each question sends the lesson text, practice prompts, starter code, quiz options and up to six prior exchanges to Anthropic. API charges apply.
+Each question sends the lesson text, practice prompts, starter code, quiz options and up to six prior exchanges to the selected provider. API charges apply.
 LearnPack saves each lesson’s chat in `learner-data/<course>/tutor/<lesson>.json`. Exercises run locally with access to the project’s environment variables.
 
 ## What you get

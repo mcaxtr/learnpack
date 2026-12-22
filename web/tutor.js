@@ -2,14 +2,14 @@
 export function openTutor(panel, load, ask) {
   if (!panel.querySelector("form")) {
     panel.insertAdjacentHTML("beforeend", `
-      <p class="meta">Claude receives the lesson text, practice prompts, your question and recent chat. API charges apply.</p>
+      <p class="meta">Your configured provider receives the lesson text, practice prompts, your question and recent chat. API charges apply.</p>
       <div class="tutor-log" role="log" aria-label="Lesson chat"></div>
       <form>
         <textarea rows="3" maxlength="4000" required aria-label="Question for the tutor"
           placeholder="What would you like to understand?"></textarea>
         <div class="tutor-actions">
           <span role="status"></span>
-          <button class="btn small" type="submit">Ask Claude</button>
+          <button class="btn small" type="submit">Ask tutor</button>
         </div>
       </form>`);
   }
@@ -33,12 +33,12 @@ export function openTutor(panel, load, ask) {
     form.setAttribute("aria-busy", "true");
     button.disabled = true;
     input.readOnly = true;
-    status.textContent = question ? "Waiting for Claude…" : "Loading chat…";
+    status.textContent = question ? "Waiting for a reply…" : "Loading chat…";
     try {
       const turns = question ? await ask({ question, turns: turnCount }) : await load();
       turnCount = turns.length;
       log.replaceChildren(...turns.flatMap((turn) => [
-        message("You", turn.question), message("Claude", turn.answer),
+        message("You", turn.question), message("Tutor", turn.answer),
       ]));
       log.scrollTop = log.scrollHeight;
       if (question) input.value = "";

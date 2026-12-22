@@ -2,6 +2,7 @@
 import json
 import shutil
 import threading
+from io import BytesIO
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -94,8 +95,14 @@ def test_browse_rejects_local_and_needs_token(base):
     assert req(base + "/api/browse?url=https%3A%2F%2Fexample.com", token=None)[0] == 403
 
 
-def test_lesson_tutor(base, monkeypatch):
-    from io import BytesIO
+@pytest.fixture
+def tutor_env(monkeypatch):
+    settings = {}
+    monkeypatch.setattr("engine.tutor.project_env", lambda: settings)
+    return settings
+
+
+def test_lesson_tutor(base, monkeypatch, tutor_env):
 
     url = base + "/api/courses/my-course/tutor/first-lesson"
     requests = []
@@ -106,7 +113,7 @@ def test_lesson_tutor(base, monkeypatch):
         requests.append(json.loads(request.data))
         return BytesIO(b'{"content":[{"type":"text","text":"Try an example."}]}')
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    tutor_env["ANTHROPIC_API_KEY"] = "test-key"
     monkeypatch.setattr("engine.tutor.urlopen", claude)
     first = b'{"question":"How do I add?", "turns":0}'
     assert req(url, "POST", first, token=None)[0] == 403
@@ -126,17 +133,50 @@ def test_lesson_tutor(base, monkeypatch):
     assert [turn["question"] for turn in json.loads(req(url)[1])] == ["How do I add?", "Why?"]
 
 
-def test_tutor_failure_preserves_history(base, monkeypatch):
+def test_tutor_failure_preserves_history(base, monkeypatch, tutor_env):
     url = base + "/api/courses/my-course/tutor/first-lesson"
     question = b'{"question":"Help?", "turns":0}'
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     assert req(url, "POST", question)[0] == 503
 
     def offline(request, timeout):
         raise TimeoutError("private details")
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    tutor_env["ANTHROPIC_API_KEY"] = "test-key"
     monkeypatch.setattr("engine.tutor.urlopen", offline)
     status, body = req(url, "POST", question)
     assert status == 502 and "private details" not in body
+    assert json.loads(req(url)[1]) == []
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_openai_tutor(base, monkeypatch, tutor_env, explicit):
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    tutor_env["OPENAI_API_KEY"] = "openai-test-key"
+    if explicit:
+        tutor_env.update(ANTHROPIC_API_KEY="other", LEARNPACK_TUTOR_PROVIDER="openai",
+                         LEARNPACK_TUTOR_MODEL="custom-model")
+
+    def respond(request, timeout):
+        assert request.full_url == "https://api.openai.com/v1/responses"
+        assert request.get_header("Authorization") == "Bearer openai-test-key"
+        payload = json.loads(request.data)
+        assert payload["model"] == ("custom-model" if explicit else "gpt-4.1-mini")
+        assert payload["store"] is False
+        assert "Lessons are **Markdown**" in payload["input"][0]["content"]
+        message = {"type": "message", "role": "assistant",
+                   "content": [{"type": "output_text", "text": "Try a list."}]}
+        return BytesIO(json.dumps({"status": "completed", "output": [{"type": "reasoning"}, message]}).encode())
+
+    monkeypatch.setattr("engine.tutor.urlopen", respond)
+    status, body = req(url, "POST", b'{"question":"Example?", "turns":0}')
+    assert status == 200
+    assert json.loads(body) == [{"question": "Example?", "answer": "Try a list."}]
+    assert req(url)[1] == body
+
+
+def test_incomplete_openai_reply_is_not_saved(base, monkeypatch, tutor_env):
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    tutor_env["OPENAI_API_KEY"] = "test-key"
+    monkeypatch.setattr("engine.tutor.urlopen", lambda *a, **kw: BytesIO(b'{"status":"incomplete"}'))
+    assert req(url, "POST", b'{"question":"Example?", "turns":0}')[0] == 502
     assert json.loads(req(url)[1]) == []

@@ -21,8 +21,9 @@ const SERVER = [
   "from server import serve",
   "from unittest.mock import patch",
   "import os",
-  "os.environ['ANTHROPIC_API_KEY'] = 'test-key'",
-  "patch('engine.tutor.ask_claude', return_value='Try <b>one example</b>.').start()",
+  "os.environ['LEARNPACK_TUTOR_PROVIDER'] = 'openai'",
+  "os.environ['OPENAI_API_KEY'] = 'test-key'",
+  "patch.dict('engine.tutor.PROVIDERS', openai=lambda *_: 'Try <b>one example</b>.').start()",
   "root = Path(sys.argv[1])",
   "httpd, _ = serve(0, root / 'courses', root / 'data', 'navigation-test-token')",
   "print(f'http://127.0.0.1:{httpd.server_address[1]}', flush=True)",
@@ -258,7 +259,7 @@ test("Tutor chat follows the lesson across navigation and reload", { timeout: 60
   await page.goto(lesson("first"));
   await openChat();
   await page.getByLabel("Question for the tutor").fill("Why use []?");
-  await page.getByRole("button", { name: "Ask Claude" }).click();
+  await page.getByRole("button", { name: "Ask tutor" }).click();
   const reply = page.getByRole("log").getByText("Try <b>one example</b>.");
   await reply.waitFor();
   await page.locator("#next-lesson").click();
