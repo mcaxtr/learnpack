@@ -123,6 +123,18 @@ async function navigationPage(t, { web = false, keyboard = false } = {}) {
   return { page, base, lesson, state, savedAfter, tick, errors };
 }
 
+test("A single installed course stays accessible from the catalog", async (t) => {
+  const { page, base, errors } = await navigationPage(t);
+  await page.goto(base);
+  const card = page.locator("a.course-card");
+  await card.click();
+  await page.getByRole("heading", { name: "Navigation test", exact: true }).waitFor();
+  await page.getByRole("link", { name: "LearnPack: all courses" }).click();
+  await card.waitFor();
+  assert.equal(await card.count(), 1);
+  assert.deepEqual(errors, []);
+});
+
 test("Next completes the lesson and preserves navigation and manual completion", { timeout: 60_000 }, async (t) => {
   const { page, lesson, savedAfter, tick, errors } = await navigationPage(t);
   await page.goto(lesson("first"));

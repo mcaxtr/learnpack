@@ -345,10 +345,7 @@ async function route() {
   try {
     if (!S.courses) S.courses = await api("/courses");
     if (stale()) return;
-    if (!parts.length) {
-      if (S.courses.length === 1 && !STATIC) return void location.replace(`#/${S.courses[0].id}`);
-      return renderHome();
-    }
+    if (!parts.length) return renderHome();
     if (S.cid !== parts[0]) showOpening(parts[0]);
     await loadCourse(parts[0]);
     if (stale()) return;
