@@ -679,9 +679,9 @@ function renderLesson(id) {
     </div></article>
     ${STATIC ? "" : `<details class="tutor">
       <summary aria-label="Ask the AI tutor">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M7 18 3 21V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4Z"/>
-          <path d="M8 9h8M8 13h5"/>
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m2 6 10-4 10 4-10 4L2 6Zm19 .5V12"/>
+          <path d="M7.5 8.2V10a4.5 4.5 0 0 0 9 0V8.2M4 22a8.3 6 0 0 1 16 0M9 16.6l3 3.4 3-3.4"/>
         </svg>
         <span>AI tutor<small>${esc(lesson.title)}</small></span>
         <span class="tutor-minimize" aria-hidden="true">−</span>

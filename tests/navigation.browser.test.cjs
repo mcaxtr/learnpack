@@ -264,6 +264,9 @@ test("Tutor chat follows the lesson across navigation and reload", { timeout: 60
   assert.deepEqual(await launcher.boundingBox(), before);
   await openChat();
   const input = page.getByLabel("Question for the tutor");
+  const suggestion = page.getByRole("button", { name: "Walk me through an example" });
+  await suggestion.click();
+  assert.equal(await input.inputValue(), "Walk me through an example");
   await input.fill("Why use []?");
   await input.press("Escape");
   await openChat();

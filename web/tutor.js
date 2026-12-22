@@ -4,14 +4,23 @@ export function openTutor(panel, load, ask) {
     panel.insertAdjacentHTML("beforeend", `
       <div class="tutor-chat">
         <div class="tutor-log" role="log" aria-label="Lesson chat"></div>
+        <div class="tutor-start" hidden>
+          <h3>Where would you like to start?</h3>
+          <button type="button">Explain the main idea in simple terms</button>
+          <button type="button">Walk me through an example</button>
+          <button type="button">Quiz me on this lesson</button>
+        </div>
         <form>
           <div role="status"></div>
           <div class="tutor-compose">
             <textarea rows="2" maxlength="4000" required aria-label="Question for the tutor"
               placeholder="Ask about this lesson…"></textarea>
-            <button class="btn small" type="submit">Send</button>
+            <button class="btn" type="submit" aria-label="Send" title="Send (Enter)">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20V4m-7 7 7-7 7 7"/>
+              </svg>
+            </button>
           </div>
-          <small>Your provider receives lesson content and recent chat. API charges apply.</small>
         </form>
       </div>`);
     panel.addEventListener("keydown", (event) => {
@@ -27,6 +36,7 @@ export function openTutor(panel, load, ask) {
   const button = form.querySelector("button");
   const status = form.querySelector("[role=status]");
   const log = panel.querySelector(".tutor-log");
+  const start = panel.querySelector(".tutor-start");
   input.focus({ preventScroll: true });
   if (form.matches("[aria-busy=true]")) return;
 
@@ -48,6 +58,7 @@ export function openTutor(panel, load, ask) {
     try {
       const turns = question ? await ask({ question, turns: turnCount }) : await load();
       turnCount = turns.length;
+      start.hidden = turnCount > 0;
       log.replaceChildren(...turns.flatMap((turn) => [
         message("question", turn.question), message("answer", turn.answer),
       ]));
@@ -67,6 +78,13 @@ export function openTutor(panel, load, ask) {
     }
   }
 
+  start.onclick = (event) => {
+    const suggestion = event.target.closest("button");
+    if (!suggestion || input.readOnly) return;
+    const separator = input.value.trim() ? "\n" : "";
+    input.setRangeText(separator + suggestion.textContent, input.value.length, input.value.length, "end");
+    input.focus({ preventScroll: true });
+  };
   input.onkeydown = (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
