@@ -2,28 +2,39 @@
 export function openTutor(panel, load, ask) {
   if (!panel.querySelector("form")) {
     panel.insertAdjacentHTML("beforeend", `
-      <p class="meta">Your configured provider receives the lesson text, practice prompts, your question and recent chat. API charges apply.</p>
-      <div class="tutor-log" role="log" aria-label="Lesson chat"></div>
-      <form>
-        <textarea rows="3" maxlength="4000" required aria-label="Question for the tutor"
-          placeholder="What would you like to understand?"></textarea>
-        <div class="tutor-actions">
-          <span role="status"></span>
-          <button class="btn small" type="submit">Ask tutor</button>
-        </div>
-      </form>`);
+      <div class="tutor-chat">
+        <div class="tutor-log" role="log" aria-label="Lesson chat"></div>
+        <form>
+          <div role="status"></div>
+          <div class="tutor-compose">
+            <textarea rows="2" maxlength="4000" required aria-label="Question for the tutor"
+              placeholder="Ask about this lesson…"></textarea>
+            <button class="btn small" type="submit">Send</button>
+          </div>
+          <small>Your provider receives lesson content and recent chat. API charges apply.</small>
+        </form>
+      </div>`);
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !event.isComposing) {
+        event.stopPropagation();
+        panel.open = false;
+        panel.querySelector("summary").focus({ preventScroll: true });
+      }
+    });
   }
   const form = panel.querySelector("form");
   const input = form.querySelector("textarea");
   const button = form.querySelector("button");
   const status = form.querySelector("[role=status]");
   const log = panel.querySelector(".tutor-log");
+  input.focus({ preventScroll: true });
   if (form.matches("[aria-busy=true]")) return;
 
-  function message(author, text) {
+  function message(kind, text) {
     const item = document.createElement("p");
     const label = document.createElement("strong");
-    label.textContent = author;
+    label.textContent = kind === "question" ? "You" : "Tutor";
+    item.className = kind;
     item.append(label, text);
     return item;
   }
@@ -38,10 +49,13 @@ export function openTutor(panel, load, ask) {
       const turns = question ? await ask({ question, turns: turnCount }) : await load();
       turnCount = turns.length;
       log.replaceChildren(...turns.flatMap((turn) => [
-        message("You", turn.question), message("Tutor", turn.answer),
+        message("question", turn.question), message("answer", turn.answer),
       ]));
       log.scrollTop = log.scrollHeight;
-      if (question) input.value = "";
+      if (question) {
+        input.value = "";
+        if (panel.open && panel.contains(document.activeElement)) input.focus({ preventScroll: true });
+      }
       status.textContent = "";
       button.disabled = false;
     } catch (error) {
@@ -53,6 +67,12 @@ export function openTutor(panel, load, ask) {
     }
   }
 
+  input.onkeydown = (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (!button.disabled) form.requestSubmit();
+    }
+  };
   form.onsubmit = (event) => {
     event.preventDefault();
     const question = input.value.trim();

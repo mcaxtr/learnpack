@@ -253,15 +253,25 @@ for (const web of [false, true]) {
 test("Tutor chat follows the lesson across navigation and reload", { timeout: 60_000 }, async (t) => {
   const { page, lesson, errors } = await navigationPage(t);
   const openChat = async () => {
-    await page.getByText("Ask the AI tutor", { exact: true }).click();
+    await page.getByLabel("Ask the AI tutor", { exact: true }).click();
     await page.locator(".tutor form:not([aria-busy]) button:enabled").waitFor();
   };
   await page.goto(lesson("first"));
+  const launcher = page.getByLabel("Ask the AI tutor", { exact: true });
+  await launcher.waitFor();
+  const before = await launcher.boundingBox();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  assert.deepEqual(await launcher.boundingBox(), before);
   await openChat();
-  await page.getByLabel("Question for the tutor").fill("Why use []?");
-  await page.getByRole("button", { name: "Ask tutor" }).click();
+  const input = page.getByLabel("Question for the tutor");
+  await input.fill("Why use []?");
+  await input.press("Escape");
+  await openChat();
+  assert.equal(await input.inputValue(), "Why use []?");
+  await input.press("Enter");
   const reply = page.getByRole("log").getByText("Try <b>one example</b>.");
   await reply.waitFor();
+  await page.getByLabel("Minimize AI tutor").click();
   await page.locator("#next-lesson").click();
   await page.getByRole("heading", { name: "Second lesson", exact: true }).waitFor();
   await openChat();

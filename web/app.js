@@ -662,7 +662,6 @@ function renderLesson(id) {
     <h1 class="page-title">${esc(lesson.title)}</h1>
     <p class="meta">${[lesson.duration, videos.length ? `${videos.length} video${videos.length > 1 ? "s" : ""}` : "", (lesson.practice || []).length ? `${lesson.practice.length} practice` : ""].filter(Boolean).join(", ")}</p>
     ${lessonSteps(lesson)}
-    ${STATIC ? "" : '<details class="tutor card"><summary>Ask the AI tutor</summary></details>'}
     ${videos.length ? `<section class="block video-block" id="step-watch" aria-label="Watch"></section>` : ""}
     <section class="block" id="step-read"><div class="step-label">Step ${videos.length ? 2 : 1} · Read</div><div class="prose">${md(lesson.body.replace(/^\s*# [^\n]*\n/, ""))}</div></section>
     ${(lesson.practice || []).length ? `<section class="block" id="step-practice"><div class="step-label">Step ${videos.length ? 3 : 2} · Practice</div><h2>Practice</h2><div id="practice"></div></section>` : ""}
@@ -677,19 +676,33 @@ function renderLesson(id) {
         ${next ? `<a class="btn small" id="next-lesson" title="Next lesson (])" href="#/${S.cid}/l/${next.id}">Next: ${esc(next.title)}</a>` : ""}
         ${lesson.section.project ? `<a class="btn ghost small" href="#/${S.cid}/p/${lesson.section.id}">Section project</a>` : ""}
       </div>
-    </div></article>`;
+    </div></article>
+    ${STATIC ? "" : `<details class="tutor">
+      <summary aria-label="Ask the AI tutor">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7 18 3 21V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4Z"/>
+          <path d="M8 9h8M8 13h5"/>
+        </svg>
+        <span>AI tutor<small>${esc(lesson.title)}</small></span>
+        <span class="tutor-minimize" aria-hidden="true">−</span>
+      </summary>
+    </details>`}`;
 
   if (videos.length) videoBlock($(".video-block"), lesson, videos);
   wireLessonSteps();
   if (!STATIC) {
     const panel = $(".tutor"), path = `/courses/${S.cid}/tutor/${lesson.id}`;
+    const toggle = panel.querySelector("summary");
     panel.ontoggle = async () => {
+      toggle.setAttribute("aria-label", panel.open ? "Minimize AI tutor" : "Ask the AI tutor");
       if (!panel.open) return;
       try {
         const { openTutor } = await import("./tutor.js");
+        if (!panel.open || !panel.isConnected) return;
         openTutor(panel, () => api(path), (body) => api(path, { method: "POST", body }));
       } catch {
-        panel.querySelector("summary").textContent = "Tutor unavailable. Reopen to retry.";
+        panel.open = false;
+        toastError("Couldn’t open the tutor. Try again.");
       }
     };
   }
