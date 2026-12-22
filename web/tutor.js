@@ -2,6 +2,8 @@
 export function openTutor(panel, load, ask, markdown) {
   if (!panel.querySelector("form")) {
     panel.insertAdjacentHTML("beforeend", `
+      <div class="panel-resize" role="separator" aria-orientation="vertical" aria-label="Resize tutor chat"
+        tabindex="0" title="Drag or use the arrow keys to resize"></div>
       <div class="tutor-chat">
         <div class="tutor-log" role="log" aria-label="Lesson chat"></div>
         <div class="tutor-start" hidden>
@@ -13,7 +15,7 @@ export function openTutor(panel, load, ask, markdown) {
         <form>
           <div role="status"></div>
           <div class="tutor-compose">
-            <textarea rows="2" maxlength="4000" required aria-label="Question for the tutor"
+            <textarea rows="1" maxlength="4000" required aria-label="Question for the tutor"
               placeholder="Ask about this lesson…"></textarea>
             <button class="btn" type="submit" aria-label="Send" title="Send (Enter)">
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -23,6 +25,7 @@ export function openTutor(panel, load, ask, markdown) {
           </div>
         </form>
       </div>`);
+    enablePanelResize(panel, "tutorWidth");
     panel.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !event.isComposing) {
         event.stopPropagation();

@@ -1264,36 +1264,44 @@ $("#br-close").onclick = () => Browser.close();
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && Browser.open && !document.fullscreenElement) Browser.close(); });
 window.addEventListener("hashchange", () => Browser.close());
 
-// Drag the panel's left edge to resize it (arrow keys work too). The width is remembered.
-(() => {
-  const panel = $("#browser"), handle = $("#br-resize");
-  const clamp = (w) => Math.round(Math.min(innerWidth - 160, Math.max(360, w)));
-  const apply = (w) => { panel.style.width = clamp(w) + "px"; };
-  const saved = +store.get("browserWidth");
-  if (saved) apply(saved);
-  handle.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    handle.setPointerCapture(e.pointerId);
-    document.body.classList.add("resizing");  // stops the page inside the panel from eating the drag
-    const move = (ev) => apply(innerWidth - ev.clientX);
-    const up = () => {
-      document.body.classList.remove("resizing");
-      handle.removeEventListener("pointermove", move);
-      store.set("browserWidth", parseInt(panel.style.width, 10));
-    };
+// Both right-hand panels resize from the left edge and remember their own width.
+function enablePanelResize(panel, key) {
+  const handle = panel.querySelector(".panel-resize");
+  const apply = (width) => panel.style.setProperty("--panel-width", Math.round(width) + "px");
+  const saved = Number(store.get(key));
+  if (saved > 0) apply(saved);
+
+  function save() {
+    const width = panel.offsetWidth;
+    if (!width) return;
+    apply(width);
+    store.set(key, width);
+  }
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    const width = panel.offsetWidth;
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("dragging");
+    const move = (e) => apply(width + event.clientX - e.clientX);
     handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up, { once: true });
+    handle.addEventListener("lostpointercapture", () => {
+      handle.classList.remove("dragging");
+      handle.removeEventListener("pointermove", move);
+      save();
+    }, { once: true });
   });
-  handle.addEventListener("keydown", (e) => {
-    const step = e.shiftKey ? 80 : 24;
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      e.preventDefault();
-      apply(panel.getBoundingClientRect().width + (e.key === "ArrowLeft" ? step : -step));
-      store.set("browserWidth", parseInt(panel.style.width, 10));
-    }
+  handle.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = event.shiftKey ? 80 : 24;
+    apply(panel.offsetWidth + (event.key === "ArrowLeft" ? step : -step));
+    save();
   });
-  window.addEventListener("resize", () => { if (panel.style.width) apply(parseInt(panel.style.width, 10)); });
-})();
+}
+
+enablePanelResize($("#browser"), "browserWidth");
 
 // ---------- web version only: add a course, back up and restore ----------
 function addCourseCard() {

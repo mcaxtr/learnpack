@@ -544,7 +544,8 @@ button.side-section-head:hover { background: var(--sunken); }
 .course-item.all { color: var(--muted); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-s) var(--radius-s); margin-top: 4px; font-size: 14px; }
 
 /* In-app browser panel */
-.browser-panel { position: fixed; top: 56px; right: 0; bottom: 0; z-index: 35; width: min(62vw, 980px); display: flex; flex-direction: column;
+.browser-panel { position: fixed; top: 56px; right: 0; bottom: 0; z-index: 35; --viewer-width: min(62vw, 980px); --resized-width: min(max(360px, var(--panel-width)), 100vw - 160px);
+  width: var(--resized-width, var(--viewer-width)); display: flex; flex-direction: column;
   background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(0,0,0,.14); animation: slide-in .22s ease; }
 .browser-bar { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .browser-bar .icon-btn { width: 32px; height: 32px; font-size: 17px; display: grid; place-items: center; text-decoration: none; }
@@ -561,14 +562,14 @@ button.side-section-head:hover { background: var(--sunken); }
 .spinner { display: inline-block; width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; border-radius: 50%;
   border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (max-width: 860px) { .browser-panel { width: 100vw; } }
-.browser-resize { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 2; touch-action: none; }
-.browser-resize::after { content: ""; position: absolute; left: 4px; top: 50%; width: 2px; height: 44px; margin-top: -22px; border-radius: 2px;
+@media (max-width: 860px) { .browser-panel { --viewer-width: 100vw; } }
+.panel-resize { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; z-index: 2; touch-action: none; }
+.panel-resize::after { content: ""; position: absolute; left: 4px; top: 50%; width: 2px; height: 44px; margin-top: -22px; border-radius: 2px;
   background: var(--line); transition: background .15s, height .15s; }
-.browser-resize:hover::after, .browser-resize:focus-visible::after, body.resizing .browser-resize::after { background: var(--accent); height: 72px; margin-top: -36px; }
-body.resizing { cursor: col-resize; user-select: none; }
-body.resizing .browser-body iframe { pointer-events: none; }
-body.resizing .browser-panel { animation: none; }
+.panel-resize:hover::after, .panel-resize:focus-visible::after, .panel-resize.dragging::after { background: var(--accent); height: 72px; margin-top: -36px; }
+body:has(.panel-resize.dragging) { cursor: col-resize; user-select: none; }
+body:has(.panel-resize.dragging) .browser-body iframe { pointer-events: none; }
+body:has(.panel-resize.dragging) .browser-panel { animation: none; }
 
 /* Web version: add a course, back up and restore */
 .add-course { border-style: dashed; cursor: pointer; display: grid; gap: 10px; align-content: start; }
@@ -622,8 +623,9 @@ body.resizing .browser-panel { animation: none; }
 /* Local lesson tutor */
 .tutor {
   --gap: 20px;
+  --right: var(--gap);
   --bottom: max(var(--gap), env(safe-area-inset-bottom));
-  position: fixed; z-index: 15; right: var(--gap); bottom: var(--bottom);
+  position: fixed; z-index: 15; right: var(--right); bottom: var(--bottom);
   background: var(--surface); border-radius: 28px;
   box-shadow: 0 12px 40px rgb(0 0 0 / .18), 0 2px 8px rgb(0 0 0 / .1);
 }
@@ -632,12 +634,15 @@ body.resizing .browser-panel { animation: none; }
   border-radius: 28px; background: var(--accent); color: var(--accent-ink);
   cursor: pointer; font: 700 16px var(--font-head);
 }
+.tutor .panel-resize { top: 22px; bottom: 22px; width: 18px; left: -9px; }
+.tutor .panel-resize::after { left: 7px; width: 4px; background: var(--muted); }
+.tutor .panel-resize:is(:hover, :focus-visible, .dragging)::after { background: var(--accent); }
 .tutor summary::-webkit-details-marker { display: none; }
 .tutor:not([open]) summary:hover { filter: brightness(1.06); }
 .tutor:not([open]) :is(small, .tutor-minimize) { display: none; }
 .tutor[open] {
   --inset: clamp(14px, 3vw, 22px);
-  width: min(540px, 100vw - 2 * var(--gap)); border: 1px solid var(--line); border-radius: 22px;
+  width: min(max(340px, var(--panel-width, 540px)), 100% - var(--right) - var(--gap)); border: 1px solid var(--line); border-radius: 22px;
 }
 .tutor[open] summary {
   padding: 15px var(--inset); gap: 13px; font-size: 19px;
@@ -688,17 +693,18 @@ body.resizing .browser-panel { animation: none; }
 .tutor form { margin-top: auto; padding: 8px var(--inset) var(--inset); overflow: auto; }
 .tutor [role=status]:not(:empty) { margin-bottom: 10px; font-size: 14px; }
 .tutor-compose {
-  display: flex; align-items: flex-end; gap: 10px; padding: 10px;
+  display: flex; align-items: center; gap: 10px; padding: 8px 9px 8px 16px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 18px;
 }
 .tutor-compose:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .tutor textarea {
-  flex: 1; min-width: 0; resize: none; padding: 5px; font: 400 16px/1.45 var(--font-body);
+  flex: 1; min-width: 0; field-sizing: content; min-height: 1.5em; max-height: min(9em, 24dvh);
+  resize: none; padding: 0; font: 400 16px/1.5 var(--font-body);
   color: var(--ink); background: transparent; border: 0; outline: none;
 }
 .tutor-compose .btn { padding: 0; width: 40px; height: 40px; justify-content: center; border-radius: 50%; }
 @media (min-width: 1101px) {
-  .shell:has(.notes:not([hidden])) .tutor { right: calc(var(--notes-width) + var(--gap)); }
+  .shell:has(.notes:not([hidden])) .tutor { --right: calc(var(--notes-width) + var(--gap)); }
 }
 @media (max-width: 860px) {
   .tutor { --gap: 12px; }
