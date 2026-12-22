@@ -392,9 +392,8 @@ async function loadCourse(cid) {
   applyLook();
   $("#brand").textContent = S.course.title;
   $("#brand").href = `#/${cid}`;
-  const switchable = STATIC || S.courses?.length > 1;  // the web version always offers "All courses" (to add more)
-  $("#brand").classList.toggle("switchable", switchable);
-  $("#brand").setAttribute("aria-haspopup", switchable ? "menu" : "false");
+  $("#brand").classList.add("switchable");
+  $("#brand").setAttribute("aria-haspopup", "menu");
   document.title = S.course.title;
   if (STATIC) idle(() => window.LocalBackend.warmCourse(cid));
 }
@@ -476,6 +475,7 @@ function renderHome() {
   applyLook();
   $("#brand").textContent = "LearnPack"; $("#brand").href = "#/"; document.title = "LearnPack";
   $("#brand").classList.remove("switchable");
+  $("#brand").removeAttribute("aria-haspopup");
   setChrome({ sidebar: false });
   $("#main").innerHTML = `<div class="page wide"><div class="hero"><h1 class="page-title">Your courses</h1>
     ${STATIC ? `<p>Pick a course to start. Your progress and notes are saved in this browser, on this device. Use <strong>Back up</strong> on a course page to keep a copy.</p>`
@@ -1112,7 +1112,7 @@ function applyLook() {
 }
 
 // ---------- course switcher (header title) ----------
-// With more than one course installed, the title in the header opens a menu of all courses.
+// The course title opens the menu, including the link back to the catalog.
 const CourseMenu = {
   async toggle(show = $("#course-menu").hidden) {
     const menu = $("#course-menu");
@@ -1129,7 +1129,7 @@ const CourseMenu = {
   },
 };
 $("#brand").addEventListener("click", (e) => {
-  if (!S.course || !S.courses || (S.courses.length < 2 && !STATIC)) return;  // one course: the title just goes to its dashboard
+  if (!S.course) return;
   e.preventDefault();
   CourseMenu.toggle();
 });

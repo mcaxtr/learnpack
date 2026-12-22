@@ -135,6 +135,18 @@ test("A single installed course stays accessible from the catalog", async (t) =>
   assert.deepEqual(errors, []);
 });
 
+test("The course title opens the switcher with one installed course", async (t) => {
+  const { page, lesson, errors } = await navigationPage(t);
+  await page.goto(lesson("first"));
+  const title = page.getByRole("link", { name: "Navigation test", exact: true });
+  await title.click();
+  assert.equal(await title.getAttribute("aria-haspopup"), "menu");
+  await page.getByRole("menuitem", { name: "All courses" }).click();
+  await page.locator("a.course-card").waitFor();
+  assert.equal(await page.locator("#brand").getAttribute("aria-haspopup"), null);
+  assert.deepEqual(errors, []);
+});
+
 test("Next completes the lesson and preserves navigation and manual completion", { timeout: 60_000 }, async (t) => {
   const { page, lesson, savedAfter, tick, errors } = await navigationPage(t);
   await page.goto(lesson("first"));
