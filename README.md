@@ -84,6 +84,17 @@ The full walkthrough, including API keys for the AI course and troubleshooting, 
 
 ---
 
+### Ask the AI tutor (downloaded version)
+
+Set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the `.env` file beside `server.py`. Open a lesson and select **AI tutor** in the bottom-right corner. Press Enter to send or Shift+Enter for a new line. Your question appears immediately and the reply streams into the chat. If generation fails, the question returns to the input for retry.
+Drag the left edge of the chat or focus it and use the arrow keys to change its width. Your browser remembers the width.
+The tutor can include a diagram when it helps explain a concept. You can also ask for one. Diagrams follow the current theme. Zoom in, open it fullscreen, download the SVG or expand the source. If the diagram cannot render, the source stays visible.
+With both keys configured, LearnPack uses Anthropic. Set `LEARNPACK_TUTOR_PROVIDER` to `openai` or `anthropic` to select a provider explicitly.
+The default models are `gpt-4.1-mini` for OpenAI and `claude-haiku-5-5` for Anthropic. Set `LEARNPACK_TUTOR_MODEL` to override the model.
+
+Each question sends the lesson text, practice prompts, starter code, quiz options and up to six prior exchanges to the selected provider. API charges apply.
+LearnPack saves each lesson’s chat in `learner-data/<course>/tutor/<lesson>.json`. Exercises run locally with access to the project’s environment variables.
+
 ## What you get
 
 | | |

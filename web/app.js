@@ -28,20 +28,29 @@ const store = {
 const STATIC = window.LEARN_TOKEN === "__" + "TOKEN__";
 
 // Calls the course API: the local server over fetch, or LocalBackend in the web version.
-async function api(path, { method = "GET", body, text = false } = {}) {
+async function api(path, { method = "GET", body, text = false, stream } = {}) {
   if (STATIC) return window.LocalBackend.api(path, { method, body });
   const res = await fetch("api" + path, {
     method,
-    headers: { "X-Learn-Token": window.LEARN_TOKEN, ...(body !== undefined && !text ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-Learn-Token": window.LEARN_TOKEN, ...(stream ? { Accept: "text/event-stream" } : {}),
+      ...(body !== undefined && !text ? { "Content-Type": "application/json" } : {}) },
     body: body === undefined ? undefined : text ? body : JSON.stringify(body),
   });
+  if (!res.ok && res.headers.get("Content-Type")?.includes("json")) {
+    const detail = await res.json();
+    throw new Error(detail.error || res.statusText, { cause: detail });
+  }
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (stream) {
+    if (!res.headers.get("Content-Type")?.startsWith("text/event-stream")) throw new Error("Reload to reconnect to the tutor.");
+    return stream(res.body);
+  }
   return (res.headers.get("Content-Type") || "").includes("json") ? res.json() : res.text();
 }
 
 // Markdown to safe HTML, with code highlighting and external links opening in a new tab.
-function md(text) {
-  const html = DOMPurify.sanitize(marked.parse(text || ""), { ADD_ATTR: ["target"] });
+function md(text, options) {
+  const html = DOMPurify.sanitize(marked.parse(text || "", options), { ADD_ATTR: ["target"] });
   const div = document.createElement("div");
   div.innerHTML = html;
   div.querySelectorAll("pre code").forEach((el) => { try { hljs.highlightElement(el); } catch (e) {} });
@@ -100,6 +109,7 @@ function applyTheme(theme) {
   if (theme === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   $("#hl-light").disabled = dark; $("#hl-dark").disabled = !dark;
+  $(".tutor-log")?.dispatchEvent(new Event("themechange"));
   $("#theme-btn").textContent = { system: "◐", light: "☀", dark: "☾" }[theme];
   $("#theme-btn").title = `Theme: ${theme} (click to change)`;
   document.querySelectorAll("[data-theme-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeSet === theme)));
@@ -124,11 +134,12 @@ document.execCommand("defaultParagraphSeparator", false, "div");
 
 const DAY = 864e5;
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const fmtTime = (date) => date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 const fmtLong = (ms) => new Date(ms).toLocaleString(undefined, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 // Note list timestamp: time today, "Yesterday", a weekday this week, else the date.
 function fmtShort(ms) {
   const d = new Date(ms), age = startOfDay(new Date()) - startOfDay(d);
-  if (age <= 0) return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (age <= 0) return fmtTime(d);
   if (age === DAY) return "Yesterday";
   if (age < 7 * DAY) return d.toLocaleDateString(undefined, { weekday: "long" });
   return d.toLocaleDateString();
@@ -690,10 +701,36 @@ function renderLesson(id) {
         ${next ? `<a class="btn small" id="next-lesson" title="Next lesson (])" href="#/${S.cid}/l/${next.id}">Next: ${esc(next.title)}</a>` : ""}
         ${lesson.section.project ? `<a class="btn ghost small" href="#/${S.cid}/p/${lesson.section.id}">Section project</a>` : ""}
       </div>
-    </div></article>`;
+    </div></article>
+    ${STATIC ? "" : `<details class="tutor">
+      <summary aria-label="Ask the AI tutor">
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m2 6 10-4 10 4-10 4L2 6Zm19 .5V12"/>
+          <path d="M7.5 8.2V10a4.5 4.5 0 0 0 9 0V8.2M4 22a8.3 6 0 0 1 16 0M9 16.6l3 3.4 3-3.4"/>
+        </svg>
+        <span>AI tutor<small>${esc(lesson.title)}</small></span>
+        <span class="tutor-minimize" aria-hidden="true">−</span>
+      </summary>
+    </details>`}`;
 
   if (videos.length) videoBlock($(".video-block"), lesson, videos);
   wireLessonSteps();
+  if (!STATIC) {
+    const panel = $(".tutor"), path = `/courses/${S.cid}/tutor/${lesson.id}`;
+    const toggle = panel.querySelector("summary");
+    panel.ontoggle = async () => {
+      toggle.setAttribute("aria-label", panel.open ? "Minimize AI tutor" : "Ask the AI tutor");
+      if (!panel.open) return;
+      try {
+        const { openTutor } = await import("./tutor.js");
+        if (!panel.open || !panel.isConnected) return;
+        openTutor(panel, () => api(path), (body, stream) => api(path, { method: "POST", body, stream }), md);
+      } catch {
+        panel.open = false;
+        toastError("Couldn’t open the tutor. Try again.");
+      }
+    };
+  }
 
   const doneBtn = $("#done-btn");
   const paint = () => { doneBtn.innerHTML = isDone(lesson.id) ? `<span class="done-check">✓</span> Done` : "Mark as done"; doneBtn.classList.toggle("is-done", isDone(lesson.id)); };
@@ -1207,7 +1244,7 @@ const Browser = {
     } catch (e) {
       if (id !== this.loadId) return;
       if (e.message === "browse-unavailable") return this.liveOnly(url, id);  // web version: no server to fetch with
-      const msg = (e.message.match(/"error":\s*"([^"]+)"/) || [])[1] || "This page couldn't be shown here.";
+      const msg = e.cause?.error || "This page couldn't be shown here.";
       this.state(`<strong>Can't show this page here.</strong><br>${esc(msg)}`, { error: true });
     }
   },
@@ -1251,36 +1288,44 @@ $("#br-close").onclick = () => Browser.close();
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && Browser.open && !document.fullscreenElement) Browser.close(); });
 window.addEventListener("hashchange", () => Browser.close());
 
-// Drag the panel's left edge to resize it (arrow keys work too). The width is remembered.
-(() => {
-  const panel = $("#browser"), handle = $("#br-resize");
-  const clamp = (w) => Math.round(Math.min(innerWidth - 160, Math.max(360, w)));
-  const apply = (w) => { panel.style.width = clamp(w) + "px"; };
-  const saved = +store.get("browserWidth");
-  if (saved) apply(saved);
-  handle.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    handle.setPointerCapture(e.pointerId);
-    document.body.classList.add("resizing");  // stops the page inside the panel from eating the drag
-    const move = (ev) => apply(innerWidth - ev.clientX);
-    const up = () => {
-      document.body.classList.remove("resizing");
-      handle.removeEventListener("pointermove", move);
-      store.set("browserWidth", parseInt(panel.style.width, 10));
-    };
+// Both right-hand panels resize from the left edge and remember their own width.
+function enablePanelResize(panel, key) {
+  const handle = panel.querySelector(".panel-resize");
+  const apply = (width) => panel.style.setProperty("--panel-width", Math.round(width) + "px");
+  const saved = Number(store.get(key));
+  if (saved > 0) apply(saved);
+
+  function save() {
+    const width = panel.offsetWidth;
+    if (!width) return;
+    apply(width);
+    store.set(key, width);
+  }
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    const width = panel.offsetWidth;
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("dragging");
+    const move = (e) => apply(width + event.clientX - e.clientX);
     handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up, { once: true });
+    handle.addEventListener("lostpointercapture", () => {
+      handle.classList.remove("dragging");
+      handle.removeEventListener("pointermove", move);
+      save();
+    }, { once: true });
   });
-  handle.addEventListener("keydown", (e) => {
-    const step = e.shiftKey ? 80 : 24;
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      e.preventDefault();
-      apply(panel.getBoundingClientRect().width + (e.key === "ArrowLeft" ? step : -step));
-      store.set("browserWidth", parseInt(panel.style.width, 10));
-    }
+  handle.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = event.shiftKey ? 80 : 24;
+    apply(panel.offsetWidth + (event.key === "ArrowLeft" ? step : -step));
+    save();
   });
-  window.addEventListener("resize", () => { if (panel.style.width) apply(parseInt(panel.style.width, 10)); });
-})();
+}
+
+enablePanelResize($("#browser"), "browserWidth");
 
 // ---------- web version only: add a course, back up and restore ----------
 function addCourseCard() {

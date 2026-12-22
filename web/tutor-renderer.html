@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js; style-src 'unsafe-inline'">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js"
+  integrity="sha384-TxQHtmX41zT7+Usuq2Lc2q3Scx8O5jnvSSzQp9Gc4i6ikEsihcZ8gi3eLehP3b5F" crossorigin="anonymous"></script>
+<script>
+  window.addEventListener("message", async ({ source, data, ports }) => {
+    if (source !== parent || parent === window || !ports[0]) return;
+    const port = ports[0];
+    try {
+      const { dark, surface, ink, muted, blocks } = data;
+      mermaid.initialize({
+        theme: "base",
+        themeVariables: {
+          darkMode: dark, background: surface, edgeLabelBackground: surface,
+          primaryColor: dark ? "#253344" : "#edf4fc",
+          primaryBorderColor: dark ? "#87aeda" : "#54789e",
+          primaryTextColor: ink, textColor: ink, nodeTextColor: ink, lineColor: muted,
+          strokeWidth: "1.4px", dropShadow: "none", fontFamily: "system-ui, sans-serif",
+        },
+        flowchart: { padding: 10, rankSpacing: 36, nodeSpacing: 24 },
+        startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
+        htmlLabels: false, maxTextSize: 12000, maxEdges: 200,
+      });
+      for (const [index, code] of blocks.entries()) {
+        try {
+          // Only diagram syntax. The tutor cannot change renderer configuration.
+          if (code.length > 12000 || /^\s*---|%%\s*\{/.test(code)) continue;
+          const { svg } = await mermaid.render("diagram" + index, code);
+          port.postMessage({ index, svg });
+        } catch {
+          // A malformed diagram leaves its Markdown code block intact.
+        }
+      }
+    } finally {
+      port.postMessage({ done: true });
+      port.close();
+    }
+  }, { once: true });
+</script>

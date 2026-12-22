@@ -14,11 +14,17 @@ const { chromium } = require("playwright-core");
 
 const ROOT = path.resolve(__dirname, "..");
 const { CID, createCourses } = require("./navigation-fixture.cjs");
+const { provider, checkTutor } = require("./tutor-fixture.cjs");
 const TOKEN = "navigation-test-token";
 const SERVER = [
   "from pathlib import Path",
   "import sys",
   "from server import serve",
+  "from unittest.mock import patch",
+  "import os",
+  "os.environ['LEARNPACK_TUTOR_PROVIDER'] = 'openai'",
+  "os.environ['OPENAI_API_KEY'] = 'test-key'",
+  ...provider,
   "root = Path(sys.argv[1])",
   "httpd, _ = serve(0, root / 'courses', root / 'data', 'navigation-test-token')",
   "print(f'http://127.0.0.1:{httpd.server_address[1]}', flush=True)",
@@ -99,7 +105,7 @@ async function navigationPage(t, { web = false, keyboard = false, secondCourse =
     return state();
   };
   const tick = (id) => page.locator('a.side-link[href="#/' + CID + "/l/" + id + '"] .tick');
-  return { page, base, lesson, state, savedAfter, tick, errors };
+  return { page, base, lesson, state, savedAfter, tick, errors, resume: () => server.stdin.write("\n") };
 }
 
 test("A single installed course stays accessible from the catalog", async (t) => {
@@ -193,6 +199,7 @@ for (const web of [false, true]) {
     const press = async (key) => { await page.locator("#main").focus(); await page.keyboard.press(key); };
     await page.goto(lesson("first"));
     await heading("First");
+    assert.equal(await page.locator(".tutor").count(), web ? 0 : 1);
     await press("[");
     assert.equal(page.url(), lesson("first"), "There is no previous lesson at the start.");
     let saved = await savedAfter(() => press("]"), "second");
@@ -262,3 +269,7 @@ for (const web of [false, true]) {
     assert.deepEqual(errors, []);
   });
 }
+
+test("Tutor chat follows the lesson across navigation and reload", { timeout: 60_000 }, async (t) => {
+  await checkTutor(await navigationPage(t));
+});

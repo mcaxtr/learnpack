@@ -2,12 +2,15 @@
 import json
 import shutil
 import threading
+import time
+from io import BytesIO
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 import pytest
 
+from engine import tutor
 from server import serve
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -92,3 +95,139 @@ def test_browse_rejects_local_and_needs_token(base):
     assert req(base + "/api/browse?url=http%3A%2F%2F127.0.0.1%2F")[0] == 400
     assert "network" in req(base + "/api/browse?url=http%3A%2F%2Flocalhost%2F")[1]
     assert req(base + "/api/browse?url=https%3A%2F%2Fexample.com", token=None)[0] == 403
+
+
+@pytest.fixture
+def tutor_env(monkeypatch):
+    settings = {}
+    monkeypatch.setattr("engine.tutor.project_env", lambda: settings)
+    return settings
+
+
+def test_lesson_tutor(base, monkeypatch, tutor_env):
+
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    requests = []
+
+    def claude(request, timeout):
+        assert request.full_url == "https://api.anthropic.com/v1/messages"
+        assert request.get_header("X-api-key") == "test-key"
+        requests.append(json.loads(request.data))
+        assert requests[-1]["stream"]
+        return events({"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Try an example."}},
+                      {"type": "message_delta", "delta": {"stop_reason": "end_turn"}},
+                      {"type": "message_stop"})
+
+    tutor_env["ANTHROPIC_API_KEY"] = "test-key"
+    monkeypatch.setattr("engine.tutor.urlopen", claude)
+    first = b'{"question":"How do I add?", "turns":0}'
+    assert req(url, "POST", first, token=None)[0] == 403
+    assert req(url.replace("first-lesson", "missing"), "POST", first)[0] == 404
+    assert req(url, "POST", b'{"question":"  ","turns":0}')[0] == 400
+    assert req(url, "POST", first)[0] == 200
+    assert req(url, "POST", first)[0] == 409
+    assert req(url, "POST", b'{"question":"Why?", "turns":1}')[0] == 200
+    assert len(requests) == 2
+    messages = requests[-1]["messages"]
+    context = messages[0]["content"]
+    assert "Lessons are **Markdown**" in context and "Write `add(a, b)`" in context
+    assert "Which file describes a course?" in context
+    assert "test_small" not in context and "return a + b" not in context
+    assert messages[1:] == [{"role": "assistant", "content": "Try an example."},
+                            {"role": "user", "content": "Why?"}]
+    assert [turn["question"] for turn in json.loads(req(url)[1])] == ["How do I add?", "Why?"]
+
+
+def test_tutor_failure_preserves_history(base, monkeypatch, tutor_env):
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    question = b'{"question":"Help?", "turns":0}'
+    assert req(url, "POST", question)[0] == 503
+
+    def offline(request, timeout):
+        raise TimeoutError("private details")
+
+    tutor_env["ANTHROPIC_API_KEY"] = "test-key"
+    monkeypatch.setattr("engine.tutor.urlopen", offline)
+    status, body = req(url, "POST", question)
+    assert status == 502 and "private details" not in body
+    assert json.loads(req(url)[1]) == []
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_openai_tutor(base, monkeypatch, tutor_env, explicit):
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    tutor_env["OPENAI_API_KEY"] = "openai-test-key"
+    if explicit:
+        tutor_env.update(ANTHROPIC_API_KEY="other", LEARNPACK_TUTOR_PROVIDER="openai",
+                         LEARNPACK_TUTOR_MODEL="custom-model")
+
+    def respond(request, timeout):
+        assert request.full_url == "https://api.openai.com/v1/responses"
+        assert request.get_header("Authorization") == "Bearer openai-test-key"
+        payload = json.loads(request.data)
+        assert payload["model"] == ("custom-model" if explicit else "gpt-4.1-mini")
+        assert payload["store"] is False
+        assert "Lessons are **Markdown**" in payload["input"][0]["content"]
+        assert payload["stream"]
+        return events({"type": "response.created"}, {"type": "response.output_text.delta", "delta": "Try "},
+                      {"type": "response.output_text.delta", "delta": "a list."}, {"type": "response.completed"})
+
+    monkeypatch.setattr("engine.tutor.urlopen", respond)
+    before = int(time.time() * 1000)
+    status, body = req(url, "POST", b'{"question":"Example?", "turns":0}')
+    assert status == 200
+    turn, = json.loads(body)
+    assert before <= turn.pop("repliedAt") <= int(time.time() * 1000)
+    assert turn == {"question": "Example?", "answer": "Try a list."}
+    assert req(url)[1] == body
+
+
+@pytest.mark.parametrize(("provider", "partial", "ending"), [
+    ("OPENAI", {"type": "response.output_text.delta", "delta": "Partial"}, [{"type": "response.incomplete"}]),
+    ("OPENAI", {"type": "response.output_text.delta", "delta": "Partial"}, []),
+    ("ANTHROPIC", {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Partial"}},
+     [{"type": "message_delta", "delta": {"stop_reason": "max_tokens"}}, {"type": "message_stop"}]),
+])
+def test_incomplete_reply_is_not_saved(base, monkeypatch, tutor_env, provider, partial, ending):
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    tutor_env[provider + "_API_KEY"] = "test-key"
+    monkeypatch.setattr(tutor, "urlopen", lambda *a, **kw: events(partial, *ending))
+    assert req(url, "POST", b'{"question":"Example?", "turns":0}')[0] == 502
+    assert json.loads(req(url)[1]) == []
+
+
+def events(*items):
+    return BytesIO(b"".join(b"data: " + json.dumps(item).encode() + b"\n\n" for item in items))
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_streaming_tutor(base, monkeypatch, tutor_env, complete):
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    tutor_env["OPENAI_API_KEY"] = "test-key"
+    resume = threading.Event()
+
+    def chunks(*_):
+        yield "First "
+        assert resume.wait(5), "The client must see the first chunk before generation ends"
+        yield "part."
+        if not complete:
+            raise ValueError("private provider error")
+
+    monkeypatch.setitem(tutor.PROVIDERS, "openai", chunks)
+    request = urllib.request.Request(url, data=b'{"question":"Explain", "turns":0}',
+                                     headers={"X-Learn-Token": TOKEN, "Accept": "text/event-stream"})
+    with urllib.request.urlopen(request, timeout=4) as response:
+        try:
+            assert response.headers.get_content_type() == "text/event-stream"
+            assert json.loads(response.readline().removeprefix(b"data: ")) == {"delta": "First "}
+        finally:
+            resume.set()
+        rest = [json.loads(line[6:]) for line in response if line.startswith(b"data: ")]
+    assert rest[0] == {"delta": "part."}
+    saved = json.loads(req(url)[1])
+    if complete:
+        assert saved == [rest[1]["turn"]]
+        assert saved[0]["answer"] == "First part."
+    else:
+        assert "error" in rest[1] and "private" not in rest[1]["error"]
+        assert saved == []

@@ -12,7 +12,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+from engine.environment import ROOT, project_env
+
 MARKER = "__LEARN_RESULTS__"
 
 # Runs every test_* function in tests.py in file order and prints one JSON line after MARKER.
@@ -62,14 +63,7 @@ def python_bin() -> str:
 
 def _env(support_dir) -> dict:
     """Environment for learner code: ours, plus keys from the project's .env (e.g. API keys), plus support_dir."""
-    env = dict(os.environ)
-    dotenv = ROOT / ".env"
-    if dotenv.is_file():
-        for line in dotenv.read_text().splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                env.setdefault(k.strip(), v.strip().strip("'\""))  # real environment variables win
+    env = project_env()
     if support_dir:
         # Absolute: code runs from a temp folder, so a relative path would point nowhere.
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(support_dir).resolve()), env.get("PYTHONPATH")]))
