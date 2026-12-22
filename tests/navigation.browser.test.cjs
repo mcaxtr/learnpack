@@ -19,6 +19,10 @@ const SERVER = [
   "from pathlib import Path",
   "import sys",
   "from server import serve",
+  "from unittest.mock import patch",
+  "import os",
+  "os.environ['ANTHROPIC_API_KEY'] = 'test-key'",
+  "patch('engine.tutor.ask_claude', return_value='Try <b>one example</b>.').start()",
   "root = Path(sys.argv[1])",
   "httpd, _ = serve(0, root / 'courses', root / 'data', 'navigation-test-token')",
   "print(f'http://127.0.0.1:{httpd.server_address[1]}', flush=True)",
@@ -174,6 +178,7 @@ for (const web of [false, true]) {
     const press = async (key) => { await page.locator("#main").focus(); await page.keyboard.press(key); };
     await page.goto(lesson("first"));
     await heading("First");
+    assert.equal(await page.locator(".tutor").count(), web ? 0 : 1);
     await press("[");
     assert.equal(page.url(), lesson("first"), "There is no previous lesson at the start.");
     let saved = await savedAfter(() => press("]"), "second");
@@ -243,3 +248,27 @@ for (const web of [false, true]) {
     assert.deepEqual(errors, []);
   });
 }
+
+test("Tutor chat follows the lesson across navigation and reload", { timeout: 60_000 }, async (t) => {
+  const { page, lesson, errors } = await navigationPage(t);
+  const openChat = async () => {
+    await page.getByText("Ask the AI tutor", { exact: true }).click();
+    await page.locator(".tutor form:not([aria-busy]) button:enabled").waitFor();
+  };
+  await page.goto(lesson("first"));
+  await openChat();
+  await page.getByLabel("Question for the tutor").fill("Why use []?");
+  await page.getByRole("button", { name: "Ask Claude" }).click();
+  const reply = page.getByRole("log").getByText("Try <b>one example</b>.");
+  await reply.waitFor();
+  await page.locator("#next-lesson").click();
+  await page.getByRole("heading", { name: "Second lesson", exact: true }).waitFor();
+  await openChat();
+  assert.equal(await page.getByRole("log").textContent(), "");
+  await page.goto(lesson("first"));
+  await page.reload();
+  await openChat();
+  await reply.waitFor();
+  assert.match(await page.getByRole("log").textContent(), /Why use/);
+  assert.deepEqual(errors, []);
+});

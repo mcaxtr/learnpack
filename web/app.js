@@ -35,6 +35,10 @@ async function api(path, { method = "GET", body, text = false } = {}) {
     headers: { "X-Learn-Token": window.LEARN_TOKEN, ...(body !== undefined && !text ? { "Content-Type": "application/json" } : {}) },
     body: body === undefined ? undefined : text ? body : JSON.stringify(body),
   });
+  if (!res.ok && res.headers.get("Content-Type")?.includes("json")) {
+    const detail = await res.json();
+    throw new Error(detail.error || res.statusText, { cause: detail });
+  }
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
   return (res.headers.get("Content-Type") || "").includes("json") ? res.json() : res.text();
 }
@@ -658,6 +662,7 @@ function renderLesson(id) {
     <h1 class="page-title">${esc(lesson.title)}</h1>
     <p class="meta">${[lesson.duration, videos.length ? `${videos.length} video${videos.length > 1 ? "s" : ""}` : "", (lesson.practice || []).length ? `${lesson.practice.length} practice` : ""].filter(Boolean).join(", ")}</p>
     ${lessonSteps(lesson)}
+    ${STATIC ? "" : '<details class="tutor card"><summary>Ask the AI tutor</summary></details>'}
     ${videos.length ? `<section class="block video-block" id="step-watch" aria-label="Watch"></section>` : ""}
     <section class="block" id="step-read"><div class="step-label">Step ${videos.length ? 2 : 1} · Read</div><div class="prose">${md(lesson.body.replace(/^\s*# [^\n]*\n/, ""))}</div></section>
     ${(lesson.practice || []).length ? `<section class="block" id="step-practice"><div class="step-label">Step ${videos.length ? 3 : 2} · Practice</div><h2>Practice</h2><div id="practice"></div></section>` : ""}
@@ -676,6 +681,18 @@ function renderLesson(id) {
 
   if (videos.length) videoBlock($(".video-block"), lesson, videos);
   wireLessonSteps();
+  if (!STATIC) {
+    const panel = $(".tutor"), path = `/courses/${S.cid}/tutor/${lesson.id}`;
+    panel.ontoggle = async () => {
+      if (!panel.open) return;
+      try {
+        const { openTutor } = await import("./tutor.js");
+        openTutor(panel, () => api(path), (body) => api(path, { method: "POST", body }));
+      } catch {
+        panel.querySelector("summary").textContent = "Tutor unavailable. Reopen to retry.";
+      }
+    };
+  }
 
   const doneBtn = $("#done-btn");
   const paint = () => { doneBtn.innerHTML = isDone(lesson.id) ? `<span class="done-check">✓</span> Done` : "Mark as done"; doneBtn.classList.toggle("is-done", isDone(lesson.id)); };
@@ -1189,7 +1206,7 @@ const Browser = {
     } catch (e) {
       if (id !== this.loadId) return;
       if (e.message === "browse-unavailable") return this.liveOnly(url, id);  // web version: no server to fetch with
-      const msg = (e.message.match(/"error":\s*"([^"]+)"/) || [])[1] || "This page couldn't be shown here.";
+      const msg = e.cause?.error || "This page couldn't be shown here.";
       this.state(`<strong>Can't show this page here.</strong><br>${esc(msg)}`, { error: true });
     }
   },

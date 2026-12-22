@@ -92,3 +92,51 @@ def test_browse_rejects_local_and_needs_token(base):
     assert req(base + "/api/browse?url=http%3A%2F%2F127.0.0.1%2F")[0] == 400
     assert "network" in req(base + "/api/browse?url=http%3A%2F%2Flocalhost%2F")[1]
     assert req(base + "/api/browse?url=https%3A%2F%2Fexample.com", token=None)[0] == 403
+
+
+def test_lesson_tutor(base, monkeypatch):
+    from io import BytesIO
+
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    requests = []
+
+    def claude(request, timeout):
+        assert request.full_url == "https://api.anthropic.com/v1/messages"
+        assert request.get_header("X-api-key") == "test-key"
+        requests.append(json.loads(request.data))
+        return BytesIO(b'{"content":[{"type":"text","text":"Try an example."}]}')
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr("engine.tutor.urlopen", claude)
+    first = b'{"question":"How do I add?", "turns":0}'
+    assert req(url, "POST", first, token=None)[0] == 403
+    assert req(url.replace("first-lesson", "missing"), "POST", first)[0] == 404
+    assert req(url, "POST", b'{"question":"  ","turns":0}')[0] == 400
+    assert req(url, "POST", first)[0] == 200
+    assert req(url, "POST", first)[0] == 409
+    assert req(url, "POST", b'{"question":"Why?", "turns":1}')[0] == 200
+    assert len(requests) == 2
+    messages = requests[-1]["messages"]
+    context = messages[0]["content"]
+    assert "Lessons are **Markdown**" in context and "Write `add(a, b)`" in context
+    assert "Which file describes a course?" in context
+    assert "test_small" not in context and "return a + b" not in context
+    assert messages[1:] == [{"role": "assistant", "content": "Try an example."},
+                            {"role": "user", "content": "Why?"}]
+    assert [turn["question"] for turn in json.loads(req(url)[1])] == ["How do I add?", "Why?"]
+
+
+def test_tutor_failure_preserves_history(base, monkeypatch):
+    url = base + "/api/courses/my-course/tutor/first-lesson"
+    question = b'{"question":"Help?", "turns":0}'
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    assert req(url, "POST", question)[0] == 503
+
+    def offline(request, timeout):
+        raise TimeoutError("private details")
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr("engine.tutor.urlopen", offline)
+    status, body = req(url, "POST", question)
+    assert status == 502 and "private details" not in body
+    assert json.loads(req(url)[1]) == []
