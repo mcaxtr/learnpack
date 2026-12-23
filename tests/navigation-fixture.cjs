@@ -14,6 +14,11 @@ async function createCourses(temporary, { keyboard, secondCourse }) {
       })),
     }],
   };
+  course.interactives = { demo: {
+    title: "Explore numbers",
+    body: '<button onclick="this.textContent=document.documentElement.dataset.lesson">Try</button>',
+  }};
+  course.sections[0].lessons[2].interactive = "demo";
   if (keyboard) course.sections[0].lessons[1].practice = [{
     id: "brackets", type: "code", language: "javascript", title: "Brackets", prompt: "Write an array.",
     starter: "", solution: "[]", tests: "test('example', () => {});",
