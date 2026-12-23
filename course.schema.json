@@ -130,6 +130,18 @@
       "type": "string",
       "description": "Folder in the pack added to PYTHONPATH when code runs (shared helpers, fakes for tests)"
     },
+    "interactives": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["title", "body"],
+        "properties": {
+          "title": { "type": "string", "pattern": "[^\\s]" },
+          "body": { "$ref": "#/$defs/text", "description": "Self-contained HTML fragment for the sandbox" }
+        }
+      }
+    },
     "sections": {
       "type": "array",
       "items": {
@@ -290,6 +302,10 @@
         "body": {
           "$ref": "#/$defs/text",
           "description": "The written lesson, in Markdown"
+        },
+        "interactive": {
+          "$ref": "#/$defs/id",
+          "description": "Key in the course interactives map"
         },
         "resources": {
           "type": "array",

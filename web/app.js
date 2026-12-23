@@ -625,8 +625,7 @@ function ytSrc(video, autoplay = false, clip = null) {
 
 // "1 Watch → 2 Read → 3 Practice" under the title: shows the lesson as a flow, jumps to each step,
 // and lights up the step you're reading.
-function lessonSteps(lesson) {
-  const steps = [lesson.videos?.length && ["step-watch", "Watch"], ["step-read", "Read"], lesson.practice?.length && ["step-practice", "Practice"]].filter(Boolean);
+function lessonSteps(steps) {
   if (steps.length < 2) return "";
   return `<nav class="lesson-steps" aria-label="Lesson steps">${steps.map(([id, name], i) =>
     `<button data-step="${id}"><span class="ls-num">${i + 1}</span>${name}</button>${i < steps.length - 1 ? '<span class="ls-line" aria-hidden="true"></span>' : ""}`).join("")}</nav>`;
@@ -653,14 +652,22 @@ function renderLesson(id) {
   S.state.last = lesson.id; saveState();
   setChrome({ notesKey: lesson.id });
   const videos = lesson.videos || [];
+  const steps = [
+    videos.length && ["step-watch", "Watch"],
+    ["step-read", "Read"],
+    lesson.interactive && ["step-explore", "Explore"],
+    lesson.practice?.length && ["step-practice", "Practice"],
+  ].filter(Boolean);
+  const stepNumber = id => steps.findIndex(([key]) => key === id) + 1;
   $("#main").innerHTML = `<article class="page">
     <div class="crumbs">${esc(lesson.section.title)}</div>
     <h1 class="page-title">${esc(lesson.title)}</h1>
     <p class="meta">${[lesson.duration, videos.length ? `${videos.length} video${videos.length > 1 ? "s" : ""}` : "", (lesson.practice || []).length ? `${lesson.practice.length} practice` : ""].filter(Boolean).join(", ")}</p>
-    ${lessonSteps(lesson)}
+    ${lessonSteps(steps)}
     ${videos.length ? `<section class="block video-block" id="step-watch" aria-label="Watch"></section>` : ""}
-    <section class="block" id="step-read"><div class="step-label">Step ${videos.length ? 2 : 1} · Read</div><div class="prose">${md(lesson.body.replace(/^\s*# [^\n]*\n/, ""))}</div></section>
-    ${(lesson.practice || []).length ? `<section class="block" id="step-practice"><div class="step-label">Step ${videos.length ? 3 : 2} · Practice</div><h2>Practice</h2><div id="practice"></div></section>` : ""}
+    <section class="block" id="step-read"><div class="step-label">Step ${stepNumber("step-read")} · Read</div><div class="prose">${md(lesson.body.replace(/^\s*# [^\n]*\n/, ""))}</div></section>
+    ${lesson.interactive ? '<section class="block" id="step-explore" aria-label="Explore"></section>' : ""}
+    ${(lesson.practice || []).length ? `<section class="block" id="step-practice"><div class="step-label">Step ${stepNumber("step-practice")} · Practice</div><h2>Practice</h2><div id="practice"></div></section>` : ""}
     ${(lesson.resources || []).length ? `<section class="block" id="step-deeper"><h2>Go deeper</h2><ul class="resources">${lesson.resources.map((res) => {
       let host = ""; try { host = new URL(res.url).hostname.replace(/^www\./, ""); } catch (e) {}
       return `<li><a href="${esc(res.url)}" target="_blank" rel="noopener"><span>${esc(res.title)}</span><span class="host">${esc(host)} ↗</span></a></li>`;
@@ -675,6 +682,7 @@ function renderLesson(id) {
     </div></article>`;
 
   if (videos.length) videoBlock($(".video-block"), lesson, videos);
+  if (lesson.interactive) mountInteractive($("#step-explore"), S.course, lesson, stepNumber("step-explore"));
   wireLessonSteps();
 
   const doneBtn = $("#done-btn");
@@ -690,7 +698,10 @@ function renderLesson(id) {
 
   const host = $("#practice");
   (lesson.practice || []).forEach((practice) => host.append(practice.type === "quiz" ? quizCard(practice) : codeCard(practice)));
-  if (STATIC && next) idle(() => window.LocalBackend.warmLesson(S.cid, next.id));  // the likely next click
+  if (STATIC && next) {
+    const cid = S.cid;
+    idle(() => window.LocalBackend.warmLesson(cid, next.id));
+  }
 }
 
 // ---------- views: practice (quiz and code exercise cards) ----------

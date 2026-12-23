@@ -124,8 +124,23 @@ Example: a reading-only course with no timer or review:
 | `id`, `title`, `body` | Required. `body` is Markdown: headings, code blocks with highlighting, tables, `> blockquotes` for tips. If it starts with `# Title`, that line is hidden because the page already shows the title. |
 | `duration` | Free text, e.g. `"45 min"`. |
 | `videos` | Embedded players. `{ "youtube": "VIDEO_ID", "title": "...", "start": 90 }` or `{ "playlist": "PLAYLIST_ID", "title": "..." }`. Several videos show as tabs. A long video can add `clips` (beta): `[{ "title": "The event loop", "start": 312, "end": 980, "then": "practice-id" }]`, whole seconds with `start < end`. Learners then see short parts as tabs, a "Now try" link to the practice item named in `then` after each one, and a switch to the full video. |
+| `interactive` | Optional key in the course’s `interactives` map. Adds an Explore step after Read. |
 | `resources` | "Go deeper" links that open in a new tab. |
 | `practice` | Code exercises and quizzes. |
+
+### Interactive lessons
+
+Define an activity once in the top-level `interactives` map. Each lesson that uses it sets `"interactive": "vectors"`. Keys use the same syntax as lesson IDs.
+
+```json
+"interactives": {
+  "vectors": { "title": "Explore vectors", "body": { "file": "vectors.html" } }
+}
+```
+
+The body is a self-contained HTML fragment, inline or in a file. Use inline CSS and JavaScript. Read `document.documentElement.dataset.lesson` to select a lesson-specific exercise. Use `prefers-color-scheme` to follow the reader’s theme.
+
+The activity starts when the learner opens it. Closing it or leaving the lesson discards its state. LearnPack runs the fragment in an iframe with only the `allow-scripts` sandbox permission. Its content policy allows inline scripts, inline styles and data images. It blocks external dependencies and fetch requests. The frame has no access to the parent document or learner storage. Only run courses from authors you trust.
 
 ## Practice
 

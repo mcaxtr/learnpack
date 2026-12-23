@@ -121,3 +121,21 @@ def test_theme_cover_checked(tmp_path):
     assert any("theme.cover" in p and "missing" in p for p in validate_pack(missing))
     wrong = make_pack(tmp_path / "wrong", course_with(theme={"cover": "notes.txt"}), {"notes.txt": "x"})
     assert any("theme.cover" in p for p in validate_pack(wrong))
+
+
+def test_shared_interactive_in_bundle(tmp_path):
+    from engine.webbuild import bundle
+
+    activity = {"title": "Count", "body": {"file": "count.html"}}
+    course = course_with(interactives={"demo": activity})
+    course["sections"][0]["lessons"][0]["interactive"] = "demo"
+    path = make_pack(tmp_path, course, {"count.html": "<button>Count</button>"})
+    assert validate_pack(path) == []
+    assert bundle(path)["interactives"]["demo"]["body"] == "<button>Count</button>"
+
+
+@pytest.mark.parametrize("activities", [[], {}, {"demo": None}, {"demo": {"title": "X", "body": ""}}])
+def test_invalid_interactive(tmp_path, activities):
+    course = course_with(interactives=activities)
+    course["sections"][0]["lessons"][0]["interactive"] = "demo"
+    assert any("interactive" in p for p in validate_pack(make_pack(tmp_path, course)))

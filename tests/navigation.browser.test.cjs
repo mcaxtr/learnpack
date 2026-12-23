@@ -58,6 +58,11 @@ async function navigationPage(t, { web = false, keyboard = false } = {}) {
       })),
     }],
   };
+  course.interactives = { demo: {
+    title: "Explore numbers",
+    body: '<button onclick="this.textContent=document.documentElement.dataset.lesson">Try</button>',
+  }};
+  course.sections[0].lessons[2].interactive = "demo";
   if (keyboard) course.sections[0].lessons[1].practice = [{
     id: "brackets", type: "code", language: "javascript", title: "Brackets", prompt: "Write an array.",
     starter: "", solution: "[]", tests: "test('example', () => {});",
@@ -168,6 +173,28 @@ test("Next completes the lesson and preserves navigation and manual completion",
 });
 
 for (const web of [false, true]) {
+  test(`Sandboxed lesson activity (${web ? "web" : "local"})`, async (t) => {
+    const { page, lesson, errors } = await navigationPage(t, { web });
+    await page.goto(lesson("third"));
+    const host = page.locator("#step-explore");
+    await host.waitFor();
+    assert.equal(await host.locator("iframe").count(), 0);
+    await host.getByRole("button", { name: "Open simulator" }).click();
+    const frame = host.locator("iframe");
+    assert.equal(await frame.getAttribute("sandbox"), "allow-scripts");
+    assert.equal(await frame.getAttribute("title"), "Explore numbers");
+    assert.equal(await frame.evaluate(el => el.contentDocument === null), true);
+    const button = frame.contentFrame().getByRole("button");
+    await button.click();
+    assert.equal(await button.textContent(), "third");
+    await host.getByRole("button", { name: "Close" }).click();
+    assert.equal(await frame.count(), 0);
+    await page.goto(lesson("first"));
+    await page.locator("#step-read").waitFor();
+    await host.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+  });
+
   test(`Lesson keyboard navigation (${web ? "web" : "local"})`, { timeout: 60_000 }, async (t) => {
     const { page, base, lesson, state, savedAfter, errors } = await navigationPage(t, { web, keyboard: true });
     const heading = (name) => page.getByRole("heading", { name: name + " lesson", exact: true }).waitFor();
