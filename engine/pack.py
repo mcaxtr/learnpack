@@ -154,6 +154,15 @@ def validate_pack(pack_dir: Path) -> list[str]:
         cover_files(course, Path(pack_dir))
     except PackError as e:
         problems.append(f"course: theme.cover: {e}")
+    activities = course.get("interactives", {})
+    if not isinstance(activities, dict):
+        problems.append("course: interactives must be an object")
+        activities = {}
+    for name, activity in activities.items():
+        if not ID_RE.fullmatch(name) or not isinstance(activity, dict) or not all(
+            isinstance(activity.get(k), str) and activity[k].strip() for k in ("title", "body")
+        ):
+            problems.append(f"interactive {name}: expected a valid id, title and HTML body")
     for s in course.get("sections", []):
         sw = f"section {s.get('id')}"
         check_id(s, sw)
@@ -164,6 +173,8 @@ def validate_pack(pack_dir: Path) -> list[str]:
             lw = f"lesson {l.get('id')}"
             check_id(l, lw)
             need(l, lw, "title", "body")
+            if "interactive" in l and (not isinstance(l["interactive"], str) or l["interactive"] not in activities):
+                problems.append(f"{lw}: unknown interactive {l['interactive']!r}")
             practice_ids = {p.get("id") for p in l.get("practice", [])}
             for v in l.get("videos", []):
                 if not (v.get("youtube") or v.get("playlist")):

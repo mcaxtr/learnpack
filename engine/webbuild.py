@@ -61,7 +61,7 @@ def build_web(out: Path, courses_dir: Path = ROOT / "courses") -> list[str]:
         f.write_text(f.read_text().replace('const BUILD = "dev"', f'const BUILD = "{build_id}"'))
     index_html = out / "index.html"
     html = index_html.read_text()
-    for name in ("style.css", "study.js", "local.js", "runner.js", "app.js"):
+    for name in ("style.css", "study.js", "local.js", "runner.js", "interactive.js", "app.js"):
         html = html.replace(f'"{name}"', f'"{name}?v={build_id}"')
     index_html.write_text(html)
     (out / "packs").mkdir()
